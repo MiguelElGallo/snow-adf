@@ -19,6 +19,9 @@ PUBLIC_SIGNATURES = {
     "TRIGGER_PIPELINE(VARCHAR,VARCHAR,VARCHAR,VARCHAR,OBJECT)",
     "GET_PIPELINE_RUN(VARCHAR,VARCHAR,VARCHAR,VARCHAR)",
 }
+PRIVATE_SIGNATURE = (
+    "ADF_REQUEST(VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,OBJECT)"
+)
 PURPOSES = {
     "foundation": "Create or verify the release identity, role grants and DCM project.",
     "identity": "Create or verify the stable Snowflake identity used for the Entra exchange.",
@@ -263,7 +266,7 @@ def egress_plan(db):
             VALUE_LIST=('login.microsoftonline.com:443','management.azure.com:443');
           DEFINE EXTERNAL ACCESS INTEGRATION {db}_ADF_EGRESS
             ALLOWED_NETWORK_RULES=({db}.API.ADF_HOSTS)
-            ALLOWED_AUTHENTICATION_SECRETS=({db}.API.ADF_IDENTITY) ENABLED=TRUE;
+            ENABLED=TRUE;
         END;
     """
 
@@ -519,25 +522,34 @@ def prepare_project(destination, config):
     )
     (destination / "manifest.yml").write_text(manifest)
     shutil.copytree(SOURCE / "sources", destination / "sources")
-    # Snowflake expands the generated macro into both inline procedure bodies.
-    # No external Python stage or IMPORTS lifecycle is needed.
+    # Snowflake expands the two canonical sources into inline Python procedure bodies.
     macros = destination / "sources" / "macros"
     macros.mkdir()
-    body = (SOURCE / "handler.py").read_text()
-    (macros / "adf_runtime.sql").write_text(
-        "{% macro adf_runtime(tenant_id, runtime_client_id) -%}\n"
-        + body
-        + "\n{%- endmacro %}\n"
-    )
+    for source, macro, arguments in (
+        ("handler.py", "adf_runtime", "tenant_id, runtime_client_id"),
+        ("api.py", "adf_api", "db"),
+    ):
+        (macros / f"{macro}.sql").write_text(
+            "{% macro "
+            + macro
+            + "("
+            + arguments
+            + ") -%}\n"
+            + (SOURCE / source).read_text()
+            + "\n{%- endmacro %}\n"
+        )
 
 
 def plain_fqn(value):
     return value.replace('"', "").upper()
 
 
-def is_product_procedure(name, db):
+def is_product_procedure(name, db, *, allow_private):
+    signatures = (
+        PUBLIC_SIGNATURES | {PRIVATE_SIGNATURE} if allow_private else PUBLIC_SIGNATURES
+    )
     return plain_fqn(name).replace(" ", "") in {
-        f"{db}.API.{signature}" for signature in PUBLIC_SIGNATURES
+        f"{db}.API.{signature}" for signature in signatures
     }
 
 
@@ -556,7 +568,9 @@ def check_role_changes(changes, role, config):
                 grant.get("kind") not in {"added", "modified"}
                 or obj.get("securable_object_domain") != "PROCEDURE"
                 or not is_product_procedure(
-                    obj.get("securable_object_name", ""), config["db"]
+                    obj.get("securable_object_name", ""),
+                    config["db"],
+                    allow_private=role == config["owner"],
                 )
                 or not grant.get("changes")
             ):
@@ -609,7 +623,7 @@ def check_plan(report, config):
             check_role_changes(change["changes"], fqn, config)
         elif (
             obj["domain"] != "PROCEDURE"
-            or not is_product_procedure(fqn, config["db"])
+            or not is_product_procedure(fqn, config["db"], allow_private=True)
             or operation not in {"CREATE", "ALTER"}
         ):
             raise ValueError(
@@ -624,6 +638,29 @@ def show_query_id(report, operation):
     query_id = report.get("metadata", {}).get("query_id")
     if query_id:
         print(f"{operation} Snowflake query ID {query_id}", flush=True)
+
+
+def verify_worker_grants(config):
+    rows = query(
+        config,
+        f"""
+        SHOW GRANTS ON PROCEDURE {config["db"]}.API.{PRIVATE_SIGNATURE}
+          ->> SELECT "privilege" AS PRIVILEGE, "granted_to" AS GRANTEE_TYPE,
+                     "grantee_name" AS GRANTEE FROM $1
+    """,
+        admin=False,
+        purpose="Verify only the owner has a direct grant on the private Python worker.",
+    )
+    if rows != [
+        {"PRIVILEGE": "OWNERSHIP", "GRANTEE_TYPE": "ROLE", "GRANTEE": config["owner"]}
+    ]:
+        raise ValueError(
+            f"Unexpected direct grants on the private Python worker: {rows}"
+        )
+    print(
+        f"Verified the private ADF_REQUEST procedure is owned by {config['owner']} and has no other direct grants.",
+        flush=True,
+    )
 
 
 def release(config, *, deploy):
@@ -684,6 +721,7 @@ def release(config, *, deploy):
             if plan():
                 raise ValueError("Snowflake still reports changes after deployment.")
         if deploy:
+            verify_worker_grants(config)
             print("Verified zero DCM drift.", flush=True)
 
 

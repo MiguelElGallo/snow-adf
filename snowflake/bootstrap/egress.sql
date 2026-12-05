@@ -20,10 +20,9 @@ BEGIN
   ALTER NETWORK RULE {{ db }}.API.ADF_HOSTS SET
     VALUE_LIST = ('login.microsoftonline.com:443', 'management.azure.com:443');
 
-  -- Change if missing. Connect the host allowlist and stable WIF secret to procedure external access.
+  -- Change if missing. Give the private worker HTTPS access to the Azure hosts.
   CREATE EXTERNAL ACCESS INTEGRATION IF NOT EXISTS {{ db }}_ADF_EGRESS
     ALLOWED_NETWORK_RULES = ({{ db }}.API.ADF_HOSTS)
-    ALLOWED_AUTHENTICATION_SECRETS = ({{ db }}.API.ADF_IDENTITY)
     ENABLED = TRUE COMMENT = '{{ marker }} egress';
   -- Read only. Verify the integration name and purpose before reconciling its bindings.
   SHOW INTEGRATIONS LIKE '{{ db }}_ADF_EGRESS';
@@ -31,21 +30,24 @@ BEGIN
   SELECT COUNT(*) INTO :verified FROM TABLE(RESULT_SCAN(:shown))
    WHERE "name" = '{{ db }}_ADF_EGRESS' AND "comment" = '{{ marker }} egress';
   IF (verified != 1) THEN RAISE invalid; END IF;
-  -- Change. Enable the integration with the single WIF secret and the verified network rule.
+  -- Change. The private worker receives the assertion inside a CALL and needs only the network rule.
   ALTER EXTERNAL ACCESS INTEGRATION {{ db }}_ADF_EGRESS SET
     ALLOWED_NETWORK_RULES = ({{ db }}.API.ADF_HOSTS)
-    ALLOWED_AUTHENTICATION_SECRETS = ({{ db }}.API.ADF_IDENTITY)
+    ALLOWED_AUTHENTICATION_SECRETS = NONE
     ALLOWED_API_AUTHENTICATION_INTEGRATIONS = NONE
     ENABLED = TRUE;
-  -- Grant. The procedure owner binds the WIF credential with READ and uses it to issue tokens with USAGE.
+  -- Grant. The owner calls the Snowflake SQL issuer and creates the external-access worker.
   GRANT USAGE ON INTEGRATION {{ db }}_ADF_EGRESS TO ROLE {{ owner }};
-  GRANT READ, USAGE ON SECRET {{ db }}.API.ADF_IDENTITY TO ROLE {{ owner }};
-  -- Read only. Verify each grant on the exact secret before the caller starts using the procedures.
+  GRANT USAGE ON SECRET {{ db }}.API.ADF_IDENTITY TO ROLE {{ owner }};
+  -- Read only. Check whether a previous version granted direct secret binding to the owner.
   SHOW GRANTS ON SECRET {{ db }}.API.ADF_IDENTITY;
   shown := SQLID;
-  SELECT COUNT(DISTINCT "privilege") INTO :verified FROM TABLE(RESULT_SCAN(:shown))
-   WHERE "grantee_name" = '{{ owner }}' AND "privilege" IN ('READ', 'USAGE');
-  IF (verified != 2) THEN RAISE invalid; END IF;
-  RETURN 'Verified egress, secret binding and deployment role grants';
+  SELECT COUNT(*) INTO :verified FROM TABLE(RESULT_SCAN(:shown))
+   WHERE "grantee_name" = '{{ owner }}' AND "privilege" = 'READ';
+  IF (verified > 0) THEN
+    -- Change on upgrade only. The worker has no SECRETS binding.
+    REVOKE READ ON SECRET {{ db }}.API.ADF_IDENTITY FROM ROLE {{ owner }};
+  END IF;
+  RETURN 'Verified Azure host restriction and owner-only WIF token issuance';
 END;
 $$;

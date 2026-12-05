@@ -95,11 +95,7 @@ def request_json(operation, method, host, path, body=None, headers=None):
     return payload
 
 
-def arm_headers():
-    # Snowpark resolves this alias from each procedure's SECRETS binding.
-    from snowflake.snowpark import secrets  # ty: ignore[unresolved-import]
-
-    assertion = secrets.get_wif_token("adf_identity", "api://AzureADTokenExchange")
+def arm_headers(assertion):
     form = urlencode(
         {
             "client_id": RUNTIME_CLIENT_ID,
@@ -122,15 +118,7 @@ def arm_headers():
     return {"Authorization": f"Bearer {token}"}
 
 
-def trigger(
-    session,
-    subscription_id,
-    resource_group,
-    data_factory_name,
-    pipeline_name,
-    parameters,
-):
-    factory = resource_path(subscription_id, resource_group, data_factory_name)
+def trigger(factory, pipeline_name, parameters, assertion):
     if (
         not isinstance(pipeline_name, str)
         or not 1 <= len(pipeline_name) <= 260
@@ -147,7 +135,7 @@ def trigger(
     path = (
         f"{factory}/pipelines/{quote(pipeline_name, safe='')}/createRun?{API_VERSION}"
     )
-    headers = arm_headers()
+    headers = arm_headers(assertion)
     headers["Content-Type"] = "application/json"
     response = request_json("ADF_START", "POST", ARM_HOST, path, body, headers)
     try:
@@ -159,11 +147,12 @@ def trigger(
     return {"runId": run_id}
 
 
-def get_run(session, subscription_id, resource_group, data_factory_name, run_id):
-    factory = resource_path(subscription_id, resource_group, data_factory_name)
+def get_run(factory, run_id, assertion):
     run_id = canonical_uuid(run_id, "run_id")
     path = f"{factory}/pipelineruns/{run_id}?{API_VERSION}"
-    result = request_json("ADF_STATUS", "GET", ARM_HOST, path, headers=arm_headers())
+    result = request_json(
+        "ADF_STATUS", "GET", ARM_HOST, path, headers=arm_headers(assertion)
+    )
     if (
         str(result.get("runId", "")).lower() != run_id
         or not isinstance(result.get("status"), str)
@@ -176,3 +165,21 @@ def get_run(session, subscription_id, resource_group, data_factory_name, run_id)
         name: result.get(name)
         for name in ("runId", "pipelineName", "status", "runStart", "runEnd")
     }
+
+
+def adf_request(
+    session,
+    assertion,
+    action,
+    subscription_id,
+    resource_group,
+    data_factory_name,
+    target_name,
+    parameters,
+):
+    factory = resource_path(subscription_id, resource_group, data_factory_name)
+    if action == "START":
+        return trigger(factory, target_name, parameters, assertion)
+    if action == "STATUS":
+        return get_run(factory, target_name, assertion)
+    raise ValueError("Unknown Data Factory operation")
