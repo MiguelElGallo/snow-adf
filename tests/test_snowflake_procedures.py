@@ -160,6 +160,7 @@ class ProcedureTests(unittest.TestCase):
 
 class DcmTests(unittest.TestCase):
     config: ClassVar = {
+        "account": "MYORG-MYACCOUNT",
         "db": "SNOW_ADF",
         "owner": "SNOW_ADF_OWNER",
         "caller": "SNOW_ADF_CALLER",
@@ -168,8 +169,17 @@ class DcmTests(unittest.TestCase):
     def test_build_uses_canonical_handler_for_both_procedures(self):
         with tempfile.TemporaryDirectory() as work:
             project = Path(work)
-            deploy.prepare_project(project)
-            self.assertTrue((project / "manifest.yml").is_file())
+            config = {
+                **self.config,
+                "db": "ALTERNATE_DB",
+                "owner": "ALTERNATE_DB_OWNER",
+            }
+            deploy.prepare_project(project, config)
+            manifest = (project / "manifest.yml").read_text()
+            self.assertIn("default_target: RELEASE\ntargets:\n  RELEASE:", manifest)
+            self.assertIn('account_identifier: "MYORG-MYACCOUNT"', manifest)
+            self.assertIn('project_name: "ALTERNATE_DB.API.ADF_PROJECT"', manifest)
+            self.assertIn('project_owner: "ALTERNATE_DB_OWNER"', manifest)
             macro = (project / "sources/macros/adf_runtime.sql").read_text()
             self.assertIn((deploy.SOURCE / "handler.py").read_text(), macro)
             definitions = (project / "sources/definitions/procedures.sql").read_text()

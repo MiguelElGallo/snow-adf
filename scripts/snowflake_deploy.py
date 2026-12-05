@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from string import Template
 from textwrap import dedent
 from uuid import UUID
 
@@ -509,8 +510,14 @@ def bootstrap(command, config, output):
     )
 
 
-def prepare_project(destination):
-    shutil.copy(SOURCE / "manifest.yml", destination)
+def prepare_project(destination, config):
+    # Snow CLI resolves the manifest target before it sends templates to Snowflake.
+    manifest = Template((SOURCE / "manifest.yml").read_text()).substitute(
+        account=json.dumps(config["account"]),
+        project=json.dumps(f"{config['db']}.API.ADF_PROJECT"),
+        owner=json.dumps(config["owner"]),
+    )
+    (destination / "manifest.yml").write_text(manifest)
     shutil.copytree(SOURCE / "sources", destination / "sources")
     # Snowflake expands the generated macro into both inline procedure bodies.
     # No external Python stage or IMPORTS lifecycle is needed.
@@ -647,7 +654,7 @@ def release(config, *, deploy):
         path = Path(work)
         project = path / "project"
         project.mkdir()
-        prepare_project(project)
+        prepare_project(project, config)
         args = [db + ".API.ADF_PROJECT", "--from", str(project), *connection]
 
         def plan():
