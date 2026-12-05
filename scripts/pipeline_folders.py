@@ -1,4 +1,4 @@
-"""Enroll the three product YAML definitions into a dedicated Azure Pipelines GUI folder."""
+"""Enroll the deployment and smoke YAMLs into a dedicated Azure Pipelines folder."""
 
 import subprocess
 from dataclasses import dataclass, field
@@ -13,10 +13,10 @@ else:
 
 
 PRODUCT_PIPELINES = {
-    "snow-adf-bootstrap": "/.ado/bootstrap.yml",
     "snow-adf-deploy": "/.ado/deploy.yml",
     "snow-adf-smoke": "/.ado/smoke.yml",
 }
+LEGACY_PIPELINE = {"snow-adf-bootstrap": "/.ado/bootstrap.yml"}
 FOLDER_VERSION = "7.1-preview.2"
 
 
@@ -60,12 +60,12 @@ def _repository(ado, repo_name):
     return repo
 
 
-def _matches(definition, folder, repo):
+def matches_definition(definition, folder, repo, catalog=PRODUCT_PIPELINES):
     name = definition.get("name")
     process = definition.get("process") or {}
     source = definition.get("repository") or {}
     return (
-        name in PRODUCT_PIPELINES
+        name in catalog
         and definition["path"].casefold() == folder.casefold()
         and isinstance(definition.get("id"), int)
         and definition["id"] > 0
@@ -73,8 +73,7 @@ def _matches(definition, folder, repo):
         and source.get("id", "").casefold() == repo["id"].casefold()
         and source.get("name", "").casefold() == repo["name"].casefold()
         and process.get("type") == 2
-        and "/" + (process.get("yamlFilename") or "").removeprefix("/")
-        == PRODUCT_PIPELINES[name]
+        and "/" + (process.get("yamlFilename") or "").removeprefix("/") == catalog[name]
     )
 
 
@@ -115,7 +114,7 @@ def _inspect(ado, folder, repo):
         and not children
         and len(direct) == len(PRODUCT_PIPELINES)
         and {d["name"] for d in direct} == set(PRODUCT_PIPELINES)
-        and all(_matches(d, folder, repo) for d in direct)
+        and all(matches_definition(d, folder, repo) for d in direct)
     )
     state = FolderState(
         exists,
@@ -152,14 +151,15 @@ def _check_progress(ado, folder, repo, expected):
         or state.children
         or observed != expected
         or len(state.definitions) != len(expected)
-        or not all(_matches(d, folder, repo) for d in state.definitions)
+        or any(d.get("revision") != 1 for d in state.definitions)
+        or not all(matches_definition(d, folder, repo) for d in state.definitions)
     ):
         raise ValueError(
             f"Enrollment stopped because the contents of {folder} changed. {_inventory(state)}"
         )
 
 
-def _create_parents(ado, folder):
+def create_folders(ado, folder):
     path = ""
     for segment in folder[1:].split("\\"):
         path += "\\" + segment
@@ -182,31 +182,8 @@ def _create_parents(ado, folder):
         print(f"Verified newly created folder {path}.", flush=True)
 
 
-def enroll_definitions(
-    ado: DevOps, folder: str, repo_name: str, *, verify_existing: bool = False
-) -> dict[str, int]:
-    folder = normalize_folder(folder)
-    repo = _repository(ado, repo_name)
-    initial = _inspect(ado, folder, repo)
-    if verify_existing:
-        if not initial.managed:
-            raise ValueError(
-                f"Verification requires exactly the three matching product pipelines in {folder}. {_inventory(initial)}"
-            )
-        print(
-            f"Verified the three existing definitions, YAML paths and repository ID {repo['id']} in {folder}.",
-            flush=True,
-        )
-        return {d["name"]: d["id"] for d in initial.definitions}
-    if initial.definitions or initial.children:
-        raise ValueError(f"Enrollment requires an empty folder. {_inventory(initial)}")
-    if not initial.exists:
-        _create_parents(ado, folder)
-
-    created = {}
-    _check_progress(ado, folder, repo, created)
-    print(f"I will now create 3 Azure DevOps pipelines in {folder}.", flush=True)
-    for name, yaml in PRODUCT_PIPELINES.items():
+def show_enrollment_commands(ado, folder, repo, missing):
+    for name, yaml in missing.items():
         cli = [
             "az",
             "pipelines",
@@ -234,7 +211,52 @@ def enroll_definitions(
             f"{name} uses {yaml}. Equivalent CLI command:\n  $ {format_command(cli)}",
             flush=True,
         )
-    for name, yaml in PRODUCT_PIPELINES.items():
+
+
+def enroll_definitions(
+    ado: DevOps,
+    folder: str,
+    repo_name: str,
+    *,
+    verify_existing: bool = False,
+    resume_ids: dict[str, int] | None = None,
+) -> dict[str, int]:
+    folder = normalize_folder(folder)
+    repo = _repository(ado, repo_name)
+    initial = _inspect(ado, folder, repo)
+    if verify_existing:
+        if not initial.managed:
+            raise ValueError(
+                f"Verification requires exactly the two matching product pipelines in {folder}. {_inventory(initial)}"
+            )
+        print(
+            f"Verified the two existing definitions, YAML paths and repository ID {repo['id']} in {folder}.",
+            flush=True,
+        )
+        return {d["name"]: d["id"] for d in initial.definitions}
+    created = dict(resume_ids or {})
+    if created:
+        _check_progress(ado, folder, repo, created)
+        for number in created.values():
+            if ado.request(f"build/builds?definitions={number}&$top=1")["value"]:
+                raise ValueError(
+                    f"The partially enrolled definition {number} already has build history. Review it before continuing."
+                )
+    elif initial.definitions or initial.children:
+        raise ValueError(f"Enrollment requires an empty folder. {_inventory(initial)}")
+    if not initial.exists:
+        create_folders(ado, folder)
+
+    _check_progress(ado, folder, repo, created)
+    missing = {
+        name: path for name, path in PRODUCT_PIPELINES.items() if name not in created
+    }
+    print(
+        f"I will now create {len(missing)} Azure DevOps pipelines in {folder}.",
+        flush=True,
+    )
+    show_enrollment_commands(ado, folder, repo, missing)
+    for name, yaml in missing.items():
         _check_progress(ado, folder, repo, created)
         body = {
             "name": name,
@@ -275,11 +297,15 @@ def enroll_definitions(
         if (
             detail.get("id") != number
             or detail.get("name") != name
-            or not _matches(detail, folder, repo)
+            or not matches_definition(detail, folder, repo)
         ):
             current = _inspect(ado, folder, repo)
             raise RuntimeError(
                 f"Definition ID {number} differs from the requested {name} at {folder} using {yaml}. {_inventory(current)}"
+            )
+        if ado.request(f"build/builds?definitions={number}&$top=1")["value"]:
+            raise RuntimeError(
+                f"New definition {number} already has a build. Inspect its history before continuing enrollment."
             )
         created[name] = number
         print(

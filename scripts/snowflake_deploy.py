@@ -1,4 +1,4 @@
-"""Bootstrap Snowflake on the administrative agent and release through Azure WIF."""
+"""Snowflake metadata helpers and hosted procedure releases through Azure WIF."""
 
 import argparse
 import json
@@ -22,11 +22,6 @@ PUBLIC_SIGNATURES = {
 PRIVATE_SIGNATURE = (
     "ADF_REQUEST(VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,OBJECT)"
 )
-PURPOSES = {
-    "foundation": "Create or verify the release identity, role grants and DCM project.",
-    "identity": "Create or verify the stable Snowflake identity used for the Entra exchange.",
-    "egress": "Bind outbound access to the two Azure HTTPS hosts and grant access to the procedure owner.",
-}
 
 
 def setting(name):
@@ -95,8 +90,10 @@ def execute(command, *, sql=None, cwd=None, env=None):
 def cli(config, admin):
     if admin:
         command = [os.environ.get("SNOW_ADF_ADMIN_CLI", "snow")]
-        name = os.environ.get("SNOW_ADF_ADMIN_CONNECTION")
+        name = config.get("connection") or os.environ.get("SNOW_ADF_ADMIN_CONNECTION")
         connection = ["--connection", name] if name else []
+        if config.get("admin_warehouse"):
+            connection.extend(["--warehouse", config["admin_warehouse"]])
     else:
         command = ["snow"]
         connection = [
@@ -171,37 +168,18 @@ def verify(config, *, admin):
             config,
             f"""
             SHOW DCM PROJECTS LIKE 'ADF_PROJECT' IN SCHEMA {config["db"]}.API
-              ->> SELECT "owner" AS OWNER FROM $1 WHERE "name" = 'ADF_PROJECT'
+              ->> SELECT "owner" AS OWNER, "comment" AS MARKER FROM $1 WHERE "name" = 'ADF_PROJECT'
         """,
             admin=False,
             purpose="Verify the WIF release role owns the registered DCM project.",
         )
-        if rows != [{"OWNER": config["owner"]}]:
+        if rows != [
+            {"OWNER": config["owner"], "MARKER": config["marker"] + " project"}
+        ]:
             raise ValueError(
-                "The release role does not own the registered DCM project."
+                "The registered DCM project has unexpected ownership or installation marker."
             )
     print(f"Verified Snowflake session {json.dumps(actual)}", flush=True)
-
-
-def bootstrap_sql(command, values):
-    template = (SOURCE / "bootstrap" / (command + ".sql")).read_text()
-    # Only validated unquoted identifiers, canonical UUIDs and the derived marker
-    # are interpolated into these trusted templates.
-    return re.sub(r"\{\{ ([a-z_]+) \}\}", lambda match: values[match[1]], template)
-
-
-def inbound(config, *, preview=False):
-    def public_id(name):
-        value = os.environ.get(name, "").strip()
-        if preview and (not value or value.startswith("$(")):
-            return f"<unresolved {name}>"
-        return str(UUID(setting(name)))
-
-    return {
-        **config,
-        "issuer": f"https://login.microsoftonline.com/{public_id('AZURE_TENANT_ID')}/v2.0",
-        "principal": public_id("CI_PRINCIPAL_ID"),
-    }
 
 
 def observations(config, checks):
@@ -290,227 +268,6 @@ def named_object(kind, name, columns, scope=""):
     # All arguments come from validated names or these fixed metadata queries.
     return f"""SHOW {kind} LIKE '{name}' {scope}
           ->> SELECT {columns} FROM $1 WHERE "name" = '{name}'"""
-
-
-def preview(config):
-    verify(config, admin=True)
-    db, wh, user = config["db"], config["warehouse"], config["ci_user"]
-    checks = [
-        (
-            "Setup privileges held by active roles.",
-            """
-            SHOW GRANTS ON ACCOUNT
-              ->> SELECT DISTINCT "privilege" AS PRIVILEGE, "grantee_name" AS ROLE_NAME FROM $1
-                  WHERE "granted_to" = 'ROLE' AND IS_ROLE_IN_SESSION("grantee_name")
-                  AND "privilege" IN ('CREATE DATABASE','CREATE ROLE','CREATE USER','CREATE INTEGRATION','MANAGE GRANTS')
-                  ORDER BY PRIVILEGE, ROLE_NAME""",
-        ),
-        (
-            "Configured warehouse.",
-            named_object("WAREHOUSES", wh, '"name" AS NAME, "state" AS STATE'),
-        ),
-        (
-            "Product database.",
-            named_object("DATABASES", db, '"name" AS NAME, "owner" AS OWNER'),
-        ),
-        (
-            "Product roles.",
-            f"""SHOW ROLES LIKE '{db}_%' ->> SELECT "name" AS NAME, "owner" AS OWNER FROM $1 WHERE "name" IN ('{config["owner"]}','{config["caller"]}')""",
-        ),
-        (
-            "CI service user.",
-            named_object(
-                "USERS", user, '"name" AS NAME, "type" AS TYPE, "owner" AS OWNER'
-            ),
-        ),
-        (
-            "External access integration.",
-            named_object(
-                "INTEGRATIONS",
-                f"{db}_ADF_EGRESS",
-                '"name" AS NAME, "type" AS TYPE, "enabled" AS ENABLED',
-            ),
-        ),
-    ]
-    state = observations(config, checks)
-    followup = [role_grants(row["NAME"]) for row in state["Product roles."]]
-    if state["CI service user."]:
-        followup.extend(user_checks(user))
-    if state["Product database."]:
-        followup.append(
-            (
-                "Product API schema.",
-                named_object(
-                    "SCHEMAS",
-                    "API",
-                    '"name" AS NAME, "owner" AS OWNER',
-                    f"IN DATABASE {db}",
-                ),
-            )
-        )
-    found = observations(config, followup)
-    if found.get("Product API schema."):
-        scope = f"IN SCHEMA {db}.API"
-        observations(
-            config,
-            [
-                (
-                    "Registered DCM project.",
-                    named_object(
-                        "DCM PROJECTS",
-                        "ADF_PROJECT",
-                        '"name" AS NAME, "owner" AS OWNER',
-                        scope,
-                    ),
-                ),
-                (
-                    "Outbound identity.",
-                    named_object(
-                        "SECRETS",
-                        "ADF_IDENTITY",
-                        '"name" AS NAME, "secret_type" AS TYPE, "owner" AS OWNER',
-                        scope,
-                    ),
-                ),
-                (
-                    "Azure HTTPS egress rule.",
-                    named_object(
-                        "NETWORK RULES",
-                        "ADF_HOSTS",
-                        '"name" AS NAME, "mode" AS MODE, "type" AS TYPE, "owner" AS OWNER',
-                        scope,
-                    ),
-                ),
-            ],
-        )
-    if not state["Configured warehouse."]:
-        print(
-            f"The required warehouse {wh} must exist before foundation can run.",
-            flush=True,
-        )
-    planned = inbound(config, preview=True)
-    for value in (planned["issuer"], planned["principal"]):
-        if "<unresolved " in value:
-            print(
-                f"Unresolved placeholder in the proposed identity binding: {value}",
-                flush=True,
-            )
-    for command, purpose in PURPOSES.items():
-        if command == "egress":
-            announce(
-                "PROPOSED READ ONLY",
-                "Check external access support after the stable identity exists.",
-                egress_plan(db),
-            )
-        announce("PROPOSED CHANGE", purpose, bootstrap_sql(command, planned))
-    grants = "\n".join(
-        f"GRANT USAGE ON PROCEDURE {db}.API.{signature} TO ROLE {config['caller']};"
-        for signature in sorted(PUBLIC_SIGNATURES)
-    )
-    announce(
-        "PROPOSED CHANGE",
-        "DCM grants permission to call the two published procedures.",
-        grants,
-    )
-
-
-def bootstrap(command, config, output):
-    verify(config, admin=True)
-    if command == "foundation":
-        config = inbound(config)
-    else:
-        db = config["db"]
-        namespace = query(
-            config,
-            f"""
-            SHOW DATABASES LIKE '{db}'
-              ->> SELECT COUNT(*) AS OK FROM $1 WHERE "name" = '{db}'
-                  AND "owner" = 'ACCOUNTADMIN' AND "comment" = '{config["marker"]} database';
-            SHOW SCHEMAS LIKE 'API' IN DATABASE {db}
-              ->> SELECT COUNT(*) AS OK FROM $1 WHERE "name" = 'API'
-                  AND "owner" = 'ACCOUNTADMIN' AND "comment" = '{config["marker"]} schema';
-        """,
-            admin=True,
-            purpose="Verify the existing database and schema have the setup owner and purpose.",
-        )
-        if namespace != [[{"OK": 1}], [{"OK": 1}]]:
-            raise ValueError(
-                "The configured database and API schema must belong to this bootstrap."
-            )
-    if command == "egress":
-        # Simulate both network objects before applying either. Trial accounts
-        # report error 509009 here, leaving the independent identity intact.
-        db = config["db"]
-        rows = query(
-            config,
-            egress_plan(db),
-            admin=True,
-            purpose="Simulate the egress rule and integration to verify account support before changing either.",
-        )
-        check_egress_plan(rows)
-    query(
-        config,
-        bootstrap_sql(command, config),
-        admin=True,
-        purpose=PURPOSES[command],
-        action="CHANGE",
-    )
-    if command == "foundation":
-        print(
-            f"Verified {config['db']}.API, warehouse {config['warehouse']}, DCM project {config['db']}.API.ADF_PROJECT, roles {config['owner']} and {config['caller']}, service user {config['ci_user']} and its Azure identity.",
-            flush=True,
-        )
-        observations(
-            config,
-            [
-                role_grants(config["owner"]),
-                role_grants(config["caller"]),
-                *user_checks(config["ci_user"]),
-            ],
-        )
-    if command == "identity":
-        rows = query(
-            config,
-            f"""
-            DESC SECRET {config["db"]}.API.ADF_IDENTITY
-              ->> SELECT "workload_identity_federation_issuer" AS ISSUER,
-                         "workload_identity_federation_subject" AS SUBJECT FROM $1
-        """,
-            admin=True,
-            purpose="Read the public issuer and subject for the Entra federated identity credential.",
-        )
-        identity = {"issuer": rows[0]["ISSUER"], "subject": rows[0]["SUBJECT"]}
-        if (
-            not (identity["issuer"] or "").startswith("https://")
-            or not identity["subject"]
-        ):
-            raise ValueError(
-                "Snowflake did not return an outbound WIF issuer and subject."
-            )
-        output.write_text(json.dumps(identity) + "\n")
-        print(
-            f"Verified {config['db']}.API.ADF_IDENTITY public trust {json.dumps(identity)}",
-            flush=True,
-        )
-    if command == "egress":
-        db = config["db"]
-        observations(
-            config,
-            [
-                (
-                    "Configured Azure destinations.",
-                    f"""DESC NETWORK RULE {db}.API.ADF_HOSTS ->> SELECT "value_list" AS HOSTS FROM $1""",
-                ),
-                (
-                    "External access integration settings.",
-                    f"""DESC INTEGRATION {db}_ADF_EGRESS ->> SELECT "property" AS PROPERTY, "property_value" AS VALUE FROM $1 WHERE "property" IN ('ENABLED','ALLOWED_NETWORK_RULES','ALLOWED_AUTHENTICATION_SECRETS','ALLOWED_API_AUTHENTICATION_INTEGRATIONS') ORDER BY PROPERTY""",
-                ),
-                role_grants(config["owner"]),
-            ],
-        )
-    print(
-        f"Verified {command} in {config['account']} using {config['db']}.", flush=True
-    )
 
 
 def prepare_project(destination, config):
@@ -727,17 +484,10 @@ def release(config, *, deploy):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    subs = parser.add_subparsers(dest="command", required=True)
-    for command in ("preview", "foundation", "egress", "verify-ci", "plan", "deploy"):
-        subs.add_parser(command)
-    subs.add_parser("identity").add_argument("--output", required=True, type=Path)
+    parser.add_argument("command", choices=("verify-ci", "plan", "deploy"))
     args = parser.parse_args()
     config = configuration()
-    if args.command == "preview":
-        preview(config)
-    elif args.command in {"foundation", "identity", "egress"}:
-        bootstrap(args.command, config, getattr(args, "output", None))
-    elif args.command == "verify-ci":
+    if args.command == "verify-ci":
         verify(config, admin=False)
     else:
         release(config, deploy=args.command == "deploy")

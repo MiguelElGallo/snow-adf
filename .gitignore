@@ -231,6 +231,7 @@ installation.*.yaml
 installation.*.json
 settings.json
 settings.*.json
+snow-adf-handoffs/
 .ado/variables/*
 !/.ado/variables/runtime.yml
 !/.ado/variables/installation.example.yml

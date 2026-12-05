@@ -19,6 +19,7 @@ def definition(name, number, path=FOLDER):
         "id": number,
         "name": name,
         "path": path,
+        "revision": 1,
         "repository": {**REPO, "type": "TfsGit"},
         "process": {
             "type": 2,
@@ -34,6 +35,7 @@ class FolderApi(DevOps):
     def __init__(self):
         self.folders = {"\\"}
         self.records = {}
+        self.builds = {}
         self.writes = []
         self.after_create = None
 
@@ -59,6 +61,9 @@ class FolderApi(DevOps):
             return REPO
         if route.startswith("build/definitions/") and method == "GET":
             return self.records[int(route.rsplit("/", 1)[-1])]
+        if route.startswith("build/builds?definitions="):
+            number = int(parse_qs(urlsplit(route).query)["definitions"][0])
+            return {"value": self.builds.get(number, [])}
         assert isinstance(data, dict)
         self.writes.append((method, route, data))
         if route.startswith("build/folders?") and method == "PUT":
@@ -110,16 +115,16 @@ class FolderTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 folders.normalize_folder(invalid)
 
-    def test_missing_nested_folder_creates_parents_then_exact_three_definitions(self):
+    def test_missing_nested_folder_creates_parents_then_exact_two_definitions(self):
         ids = self.enroll()
         self.assertEqual(list(ids), list(folders.PRODUCT_PIPELINES))
         self.assertEqual(
-            [m for m, _, _ in self.ado.writes], ["PUT", "PUT", "POST", "POST", "POST"]
+            [m for m, _, _ in self.ado.writes], ["PUT", "PUT", "POST", "POST"]
         )
         self.assertIn(
-            "I will now create 3 Azure DevOps pipelines", self.output.getvalue()
+            "I will now create 2 Azure DevOps pipelines", self.output.getvalue()
         )
-        self.assertEqual(self.output.getvalue().count("--skip-first-run true"), 3)
+        self.assertEqual(self.output.getvalue().count("--skip-first-run true"), 2)
         writes_before = len(self.ado.writes)
         self.assertEqual(self.enroll(verify_existing=True), ids)
         self.assertEqual(len(self.ado.writes), writes_before)
@@ -131,9 +136,9 @@ class FolderTests(unittest.TestCase):
         self.ado.folders.update({r"\Team", FOLDER.lower()})
         outside = definition("snow-adf-deploy", 20, r"\Elsewhere")
         self.ado.records[20] = outside
-        self.assertEqual(len(self.enroll()), 3)
+        self.assertEqual(len(self.enroll()), 2)
         self.assertIs(self.ado.records[20], outside)
-        self.assertEqual([m for m, _, _ in self.ado.writes], ["POST", "POST", "POST"])
+        self.assertEqual([m for m, _, _ in self.ado.writes], ["POST", "POST"])
 
     def test_nonempty_nested_folders_report_ids_and_refuse_all_changes(self):
         inner = FOLDER + r"\Child"
@@ -155,7 +160,6 @@ class FolderTests(unittest.TestCase):
         self.ado.records[91] = definition("snow-adf-deploy", 91)
         with self.assertRaisesRegex(ValueError, "ID 91"):
             self.enroll(verify_existing=True)
-        self.ado.records[92] = definition("snow-adf-bootstrap", 92)
         self.ado.records[93] = definition("snow-adf-smoke", 93)
         self.ado.records[91]["repository"]["id"] = "wrong-id"
         with self.assertRaisesRegex(ValueError, "ID 91"):
@@ -166,6 +170,24 @@ class FolderTests(unittest.TestCase):
             self.enroll(verify_existing=True)
         self.assertEqual(self.ado.writes, [])
 
+    def test_resume_uses_only_the_identified_unmodified_definition_without_runs(self):
+        self.ado.folders.add(FOLDER)
+        name = "snow-adf-deploy"
+        self.ado.records[7] = definition(name, 7)
+        self.ado.records[7]["revision"] = 2
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.enroll(resume_ids={name: 7})
+        self.ado.records[7]["revision"] = 1
+        self.ado.builds[7] = [{"id": 88}]
+        with self.assertRaisesRegex(ValueError, "build history"):
+            self.enroll(resume_ids={name: 7})
+        self.assertEqual(self.ado.writes, [])
+        self.ado.builds.clear()
+        self.assertEqual(
+            self.enroll(resume_ids={name: 7}), {name: 7, "snow-adf-smoke": 8}
+        )
+        self.assertEqual([row[0] for row in self.ado.writes], ["POST"])
+
     def test_unknown_create_result_and_concurrent_pipeline_are_never_replayed(self):
         self.ado.folders.add(FOLDER)
 
@@ -173,7 +195,7 @@ class FolderTests(unittest.TestCase):
             raise TimeoutError("response lost")
 
         self.ado.after_create = disconnected
-        with self.assertRaisesRegex(RuntimeError, r"snow-adf-bootstrap \(ID 1"):
+        with self.assertRaisesRegex(RuntimeError, r"snow-adf-deploy \(ID 1"):
             self.enroll()
         self.assertEqual(len(self.ado.writes), 1)
         with self.assertRaisesRegex(ValueError, "ID 1"):

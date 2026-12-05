@@ -1,17 +1,16 @@
 # snow-adf
 
-Start a pipeline in an existing Azure Data Factory from Snowflake SQL. Pass the pipeline its usual parameters as a JSON object. Snowflake returns a run ID you can use to check progress and read the outcome.
+Start an existing classic Azure Data Factory pipeline from Snowflake SQL. Pass its parameters to `TRIGGER_PIPELINE`, save the returned `runId`, and call `GET_PIPELINE_RUN` to check the outcome. Both public procedures run Python in Snowflake.
 
-| What do you want to do? | Start here |
+| If you want to… | Start here |
 | --- | --- |
-| Install the procedures through Azure DevOps and Snowflake Database Change Management (DCM) | [Deploy and run the tool](https://miguelelgallo.github.io/snow-adf/tutorials/deploy-and-run/) |
-| Learn how Python inside Snowflake calls Azure with workload identity federation (WIF) | [Follow a real run through the token exchange](https://miguelelgallo.github.io/snow-adf/tutorials/snowflake-wif/) |
-| Set permissions or look up a SQL signature | [Identity setup](https://miguelelgallo.github.io/snow-adf/how-to/identity-access/) · [Procedure reference](https://miguelelgallo.github.io/snow-adf/reference/procedures/) |
+| **Deploy the procedures** | [Configure the installation, deploy with Azure DevOps and make your first SQL calls](docs/tutorials/deploy-and-run.md) |
+| **Learn workload identity federation (WIF)** | [Read an existing run, then follow Snowflake’s assertion through Microsoft Entra ID to Azure Resource Manager](docs/tutorials/snowflake-wif.md) |
 
-Start the guided setup from the root of your private Azure Repos checkout.
+From the reviewed checkout, see the setup steps with this command.
 
 ```bash
-uv run scripts/setup.py
+uv run scripts/setup.py overview
 ```
 
-The guide walks you through the prerequisites and the preview before you apply changes. Azure DevOps uses one federated identity to deploy the procedures. The running procedures use a second identity with permission to start and read runs in the selected factory. [Read the documentation](https://miguelelgallo.github.io/snow-adf/).
+Each administrator performs their part of setup from a Mac or Linux workstation using their own service login. After setup, `snow-adf-deploy` uses Snowflake Database Change Management (DCM) to deploy the procedures. `snow-adf-smoke` checks them against an existing factory. Both Azure DevOps pipelines default to Microsoft-hosted Ubuntu. [Administrator instructions](docs/how-to/administrator-bootstrap.md) · [SQL reference](docs/reference/procedures.md) · [Documentation site](https://miguelelgallo.github.io/snow-adf/)

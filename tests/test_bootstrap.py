@@ -1,69 +1,83 @@
-"""Sensitive identity steps must be transparent and safe to replay."""
+"""An Entra administrator needs only their tenant login to prepare the audience."""
 
+import contextlib
 import io
 import unittest
-from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
-from scripts import bootstrap
+from scripts import azure_admin, azure_setup
 from scripts.ado import DevOps
+
+TENANT = "00000000-0000-0000-0000-000000000001"
+PRINCIPAL = "00000000-0000-0000-0000-000000000002"
 
 
 class BootstrapTests(unittest.TestCase):
-    def test_absent_published_application_preview_only_reads(self):
-        with (
-            patch.object(bootstrap, "az", return_value=[]) as az,
-            redirect_stdout(io.StringIO()) as log,
-        ):
-            bootstrap.audience_application("test-tenant", preview=True)
-        self.assertEqual(az.call_count, 1)
-        self.assertEqual(az.call_args.args[:3], ("ad", "sp", "list"))
-        self.assertIn("does not exist", log.getvalue())
-        self.assertIn("[PROPOSED CHANGE]", log.getvalue())
-        self.assertIn(f"az ad sp create --id {bootstrap.AUDIENCE_APP}", log.getvalue())
-
-    def test_apply_registers_only_snowflake_publisher_and_checks_result(self):
-        row = {
-            "id": "local-object",
-            "name": "Snowflake",
-            "appId": bootstrap.AUDIENCE_APP,
+    def setUp(self):
+        self.transcript = self.enterContext(contextlib.redirect_stderr(io.StringIO()))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.app = {
+            "id": PRINCIPAL,
+            "appId": azure_admin.SNOWFLAKE_APP,
             "enabled": True,
         }
-        with (
-            patch.object(bootstrap, "az", side_effect=[[], {}, [row]]) as az,
-            redirect_stdout(io.StringIO()),
-        ):
-            bootstrap.audience_application("tenant", preview=False)
-        creation = az.call_args_list[1]
-        self.assertEqual(
-            creation.args[:5], ("ad", "sp", "create", "--id", bootstrap.AUDIENCE_APP)
-        )
-        self.assertIs(creation.kwargs["write"], True)
-        self.assertTrue(
-            all(
-                "--subscription" not in invocation.args
-                for invocation in az.call_args_list
+
+    def run_entra(self, outcomes, *, mode, confirm=None):
+        with patch.object(
+            azure_setup.AzureCLI, "execute", side_effect=outcomes
+        ) as execute:
+            handoff = azure_admin.run(
+                {}, "entra", mode=mode, tenant_id=TENANT, confirm=confirm
             )
+        for call in execute.call_args_list:
+            self.assertNotIn("--subscription", call.args[0])
+        return handoff
+
+    def test_absence_plans_exact_graph_command_without_subscriptions_or_writes(self):
+        self.assertIsNone(self.run_entra([TENANT, []], mode="plan"))
+        self.assertIn(
+            f"az ad sp create --id {azure_admin.SNOWFLAKE_APP}",
+            self.transcript.getvalue(),
         )
 
-    def test_existing_application_is_reused_and_disabled_application_stops(self):
-        row = {
-            "id": "local-object",
-            "name": "Snowflake",
-            "appId": bootstrap.AUDIENCE_APP,
-            "enabled": True,
-        }
-        with (
-            patch.object(bootstrap, "az", return_value=[row]) as az,
-            redirect_stdout(io.StringIO()),
+    def test_apply_requires_confirmation_and_post_read_of_enabled_app(self):
+        with self.assertRaisesRegex(ValueError, "declined"):
+            self.run_entra([TENANT, []], mode="apply", confirm=lambda _: False)
+        result = self.run_entra(
+            [TENANT, [], TENANT, [], {}, TENANT, [self.app]],
+            mode="apply",
+            confirm=lambda _: True,
+        )
+        self.assertEqual(
+            result,
+            {
+                "tenantId": TENANT,
+                "principalId": PRINCIPAL,
+                "enabled": True,
+                "appId": azure_admin.SNOWFLAKE_APP,
+            },
+        )
+
+    def test_existing_directory_principal_needs_no_write_or_confirmation(self):
+        result = self.run_entra(
+            [TENANT, [self.app]], mode="apply", confirm=lambda p: self.fail(p)
+        )
+        self.assertEqual(result["principalId"], PRINCIPAL)
+        for rows in (
+            [self.app | {"enabled": False}],
+            [self.app, self.app],
+            [self.app | {"appId": PRINCIPAL}],
         ):
-            bootstrap.audience_application("tenant", preview=False)
-        self.assertEqual(az.call_count, 1)
-        with (
-            patch.object(bootstrap, "az", return_value=[dict(row, enabled=False)]),
-            self.assertRaises(ValueError),
-        ):
-            bootstrap.audience_application("tenant", preview=False)
+            with self.assertRaisesRegex(ValueError, "exactly one enabled"):
+                self.run_entra([TENANT, rows], mode="apply")
+
+    def test_different_tenant_at_entry_or_after_prompt_stops_before_graph_change(self):
+        with self.assertRaisesRegex(ValueError, "Sign Azure CLI"):
+            self.run_entra([PRINCIPAL], mode="apply")
+        with self.assertRaisesRegex(ValueError, "Sign Azure CLI"):
+            self.run_entra(
+                [TENANT, [], PRINCIPAL], mode="apply", confirm=lambda _: True
+            )
 
     def test_settings_update_refuses_unrelated_or_conflicting_values_before_any_write(
         self,

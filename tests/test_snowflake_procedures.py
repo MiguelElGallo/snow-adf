@@ -368,33 +368,6 @@ class DcmTests(unittest.TestCase):
 
 
 class BootstrapAuditTests(unittest.TestCase):
-    def test_only_the_procedure_owner_can_issue_and_the_worker_has_no_secret_binding(
-        self,
-    ):
-        config = {
-            "db": "ALTERNATE_DB",
-            "owner": "ALTERNATE_DB_OWNER",
-            "marker": "snow-adf/ALTERNATE_DB",
-        }
-        sql = deploy.bootstrap_sql("egress", config)
-        grants = [
-            line.strip()
-            for line in sql.splitlines()
-            if line.strip().startswith("GRANT") and "ON SECRET" in line
-        ]
-        self.assertEqual(
-            grants,
-            [
-                "GRANT USAGE ON SECRET ALTERNATE_DB.API.ADF_IDENTITY TO ROLE ALTERNATE_DB_OWNER;"
-            ],
-        )
-        self.assertIn("SHOW GRANTS ON SECRET ALTERNATE_DB.API.ADF_IDENTITY", sql)
-        self.assertIn(
-            "REVOKE READ ON SECRET ALTERNATE_DB.API.ADF_IDENTITY FROM ROLE ALTERNATE_DB_OWNER",
-            sql,
-        )
-        self.assertIn("ALLOWED_AUTHENTICATION_SECRETS = NONE", sql)
-
     def test_inline_egress_plan_uses_native_changeset_and_query_id(self):
         report = {
             "version": 2,
@@ -408,45 +381,6 @@ class BootstrapAuditTests(unittest.TestCase):
             deploy.check_egress_plan(
                 [{"result": json.dumps({**report, "status": "FAILED"})}]
             )
-
-    def test_preview_reads_only_metadata_and_labels_unresolved_identity(self):
-        env = {
-            "SNOWFLAKE_ACCOUNT": "MYORG-MYACCOUNT",
-            "SNOWFLAKE_WAREHOUSE": "EXISTING_WH",
-            "SNOWFLAKE_DATABASE": "APP",
-            "SNOWFLAKE_TOKEN": "private-token-sentinel",
-        }
-        account = [
-            {
-                "ACCOUNT_NAME": "MYORG-MYACCOUNT",
-                "ROLE_NAME": "ACCOUNTADMIN",
-                "USER_NAME": "ADMIN",
-                "SESSION_WAREHOUSE": "EXISTING_WH",
-            }
-        ]
-        inventory = [[], [{"NAME": "EXISTING_WH"}], [], [], [], []]
-        with (
-            patch.dict("os.environ", env, clear=True),
-            patch.object(
-                deploy,
-                "execute",
-                side_effect=[json.dumps(account), json.dumps(inventory)],
-            ) as cli,
-            redirect_stdout(io.StringIO()) as log,
-        ):
-            deploy.preview(deploy.configuration())
-        submitted = "\n".join(call.kwargs["sql"] for call in cli.call_args_list)
-        self.assertIn("SELECT CURRENT_ORGANIZATION_NAME()", submitted)
-        self.assertIn("SHOW GRANTS ON ACCOUNT", submitted)
-        self.assertNotIn("EXECUTE IMMEDIATE", submitted)
-        self.assertNotIn("GRANT ROLE", submitted)
-        self.assertNotIn("CREATE USER IF NOT EXISTS", submitted)
-        output = log.getvalue()
-        self.assertIn("[PROPOSED CHANGE]", output)
-        self.assertIn("GRANT ROLE APP_OWNER TO USER APP_CI", output)
-        self.assertIn("<unresolved CI_PRINCIPAL_ID>", output)
-        self.assertIn("[READ ONLY]", output)
-        self.assertNotIn("private-token-sentinel", output)
 
     def test_cli_diagnostic_preserves_error_and_redacts_authentication_material(self):
         token = "eyJheader.eyJpayload.signature"

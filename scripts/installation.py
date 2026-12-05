@@ -67,8 +67,8 @@ def yaml_parser():
         ) from None
 
 
-def load_settings(path: Path) -> dict[str, str]:
-    if not path.exists():
+def read_document(path: Path) -> dict:
+    if not path.is_file():
         return {}
     source = path.read_text(encoding="utf-8")
     if path.suffix.lower() in {".yml", ".yaml"}:
@@ -77,13 +77,23 @@ def load_settings(path: Path) -> dict[str, str]:
             document = yaml.safe_load(source)
         except yaml.YAMLError:
             raise ValueError(f"{path} contains invalid YAML.") from None
-        if not isinstance(document, dict) or set(document) != {"variables"}:
-            raise ValueError(
-                f"Use a single 'variables' mapping in {path}, as shown in {MODEL}."
-            )
-        values = document["variables"]
     else:
-        values = json.loads(source)
+        document = json.loads(source)
+        if isinstance(document, dict) and "variables" not in document:
+            document = {"variables": document}  # Older installation JSON
+    if (
+        not isinstance(document, dict)
+        or "variables" not in document
+        or set(document) - {"variables", "bootstrap"}
+    ):
+        raise ValueError(
+            f"Use 'variables' and optional 'bootstrap' mappings in {path}, as shown in {MODEL}."
+        )
+    return document
+
+
+def load_settings(path: Path) -> dict[str, str]:
+    values = read_document(path).get("variables", {})
     if (
         not isinstance(values, dict)
         or set(values) - (TARGET_SETTINGS | IDENTITY_NAMES.keys())
@@ -99,14 +109,21 @@ def is_placeholder(value: str) -> bool:
     return "<" in value or ">" in value
 
 
-def save_settings(path: Path, settings: dict[str, str]) -> None:
+def save_settings(
+    path: Path, settings: dict[str, str], bootstrap: dict[str, str] | None = None
+) -> None:
     require_private_path(path)
+    document = {"variables": settings}
+    if bootstrap is not None:
+        document["bootstrap"] = bootstrap
     if path.suffix.lower() in {".yml", ".yaml"}:
         contents = yaml_parser().safe_dump(
-            {"variables": settings}, allow_unicode=True, sort_keys=False
+            document, allow_unicode=True, sort_keys=False
         )
     else:
-        contents = json.dumps(settings, indent=2) + "\n"
+        contents = (
+            json.dumps(document if bootstrap is not None else settings, indent=2) + "\n"
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -119,6 +136,8 @@ def save_settings(path: Path, settings: dict[str, str]) -> None:
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    if load_settings(path) != settings:
+    if load_settings(path) != settings or (
+        bootstrap is not None and read_document(path).get("bootstrap") != bootstrap
+    ):
         raise RuntimeError(f"Local settings readback failed at {path}.")
     print(f"Verified {len(settings)} installation variables in {path}.")

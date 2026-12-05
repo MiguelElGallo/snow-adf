@@ -23,13 +23,13 @@ jobs:
     timeoutInMinutes: 45
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
     pool:
-      ${{ if or(eq(trim(parameters.agentPool), 'hosted'), eq(trim(parameters.agentPool), ''), eq(trim(parameters.agentPool), 'snow-adf-bootstrap'), contains(parameters.agentPool, '$')) }}:
+      ${{ if or(eq(trim(parameters.agentPool), 'hosted'), eq(trim(parameters.agentPool), ''), eq(trim(parameters.agentPool), 'snow-adf-bootstrap'), eq(trim(parameters.agentPool), 'snow-adf-docs'), contains(parameters.agentPool, '$')) }}:
         vmImage: ubuntu-latest
       ${{ else }}:
         name: ${{ trim(parameters.agentPool) }}
         demands: Agent.OS -equals Linux
     steps:
-      - ${{ if or(eq(trim(parameters.agentPool), ''), eq(trim(parameters.agentPool), 'snow-adf-bootstrap'), contains(parameters.agentPool, '$')) }}:
+      - ${{ if or(eq(trim(parameters.agentPool), ''), eq(trim(parameters.agentPool), 'snow-adf-bootstrap'), eq(trim(parameters.agentPool), 'snow-adf-docs'), contains(parameters.agentPool, '$')) }}:
           - bash: |
               echo 'Select hosted or an ordinary Linux pool by name.' >&2
               exit 2

@@ -1,75 +1,100 @@
 # Stored procedure reference
 
-Call `TRIGGER_PIPELINE` to submit one run of a published Azure Data Factory pipeline. Save the returned `runId`. Call `GET_PIPELINE_RUN` with that ID whenever you need its current status. Both are owner-rights Python procedures in the installation's `API` schema. The examples use the default database `SNOW_ADF`. [Procedure definitions](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/sources/definitions/procedures.sql)
+The installation exposes two owner-rights Python procedures in `<DATABASE>.API`. `TRIGGER_PIPELINE` starts one run of a published Azure Data Factory pipeline. `GET_PIPELINE_RUN` reads one run by UUID. Both return a Snowflake `VARIANT` containing a JSON object. The examples below use the default database `SNOW_ADF`. [Procedure definitions](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/sources/definitions/procedures.sql)
+
+## How a call reaches Data Factory
+
+[![TRIGGER_PIPELINE takes a pipeline name and parameter object. GET_PIPELINE_RUN takes an existing run ID. Each public procedure passes a Snowflake assertion and the inputs to ADF_REQUEST. The worker exchanges the assertion with Entra, sends a POST or GET to Azure Resource Manager and returns a run ID or five status fields to the SQL caller.](../assets/procedure-calls.png)](../assets/procedure-calls.png)
+
+Both procedures take the subscription ID, resource group and factory name. Follow the left path to start a run or the right path to read one. Select the diagram to open it at full resolution. [Download the PNG](../assets/procedure-calls.png) · [Trace the federation exchange](../tutorials/snowflake-wif.md)
 
 ## Give an existing role permission to call the API
 
-A Snowflake role administrator can apply this statement through your approved access-management pipeline. Replace `ANALYTICS_OPERATOR` with an **existing account role** assigned to the people or application that should operate this factory. Members inherit permission to start its pipelines and read its pipeline runs through Snowflake.
+A Snowflake access administrator grants `<DATABASE>_CALLER` to an existing account role assigned to the application or its users. Substitute your installation database and application role. This grant allows members to start pipelines and read runs in the factory through the public procedures.
 
 ```sql
 USE ROLE SECURITYADMIN;
 GRANT ROLE SNOW_ADF_CALLER TO ROLE ANALYTICS_OPERATOR;
 ```
 
-In the caller's worksheet, select that role and the warehouse configured at installation. Replace `ANALYTICS_WH` with its actual name. If you chose a different database, the caller role is named `<DATABASE>_CALLER`.
+In the caller’s worksheet, select the assigned role and the warehouse configured at installation. Replace `ANALYTICS_WH` with its name. For a different installation database, substitute its name in `USE SCHEMA` and its `<DATABASE>_CALLER` role in the check.
 
 ```sql
 USE ROLE ANALYTICS_OPERATOR;
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE ANALYTICS_WH;
 USE SCHEMA SNOW_ADF.API;
-SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE(), CURRENT_SCHEMA(),
+       IS_ROLE_IN_SESSION('SNOW_ADF_CALLER') AS HAS_CALLER_ROLE;
 ```
 
-The final query should show the operator role, the configured warehouse, the product database and `API`. The caller role already has warehouse, database and schema `USAGE`, plus `USAGE` on both public procedures. The procedure owner has `USAGE` on the WIF secret and external access integration. [Snowflake owner-rights procedures](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights)
+The row should show your assigned role, installation warehouse, database, schema `API` and `TRUE`. The caller inherits `USAGE` on the warehouse, database, schema and both public procedures. The procedure owner holds `USAGE` on the WIF secret and the external access integration. Only the owner holds a direct grant on the private `ADF_REQUEST` procedure. [Snowflake role hierarchy check](https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session) · [Owner-rights procedures](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights)
 
 ## Set the target once
 
-Replace the four values with the target from your installation and an existing published pipeline in that factory. The subscription ID is an Azure subscription UUID. A factory name is the Azure resource name.
+Use the subscription UUID, resource group and resource name of the authorized factory. Keep these variables in the same worksheet session for either call below.
 
 ```sql
-SET adf_subscription_id = '<subscription UUID>';
-SET adf_resource_group = '<resource group>';
-SET adf_factory = '<factory name>';
-SET adf_pipeline = '<published pipeline name>';
+SET (adf_subscription_id, adf_resource_group, adf_factory) = (
+  '<subscription UUID>', '<resource group>', '<factory name>'
+);
 ```
 
 ## TRIGGER_PIPELINE
 
-```sql
-TRIGGER_PIPELINE(
-  subscription_id VARCHAR, resource_group VARCHAR, data_factory_name VARCHAR,
-  pipeline_name VARCHAR, parameters OBJECT
-) RETURNS VARIANT
+```text
+TRIGGER_PIPELINE(subscription_id VARCHAR, resource_group VARCHAR,
+                 data_factory_name VARCHAR, pipeline_name VARCHAR,
+                 parameters OBJECT) RETURNS VARIANT
 ```
 
-The JSON object's **top-level keys are the existing pipeline's parameter names**. This example starts a run of a pipeline that declares an array parameter named `filenames`. Use a one-element array to pass one filename. For a pipeline that accepts no parameters, use `OBJECT_CONSTRUCT()`. You can include strings, numbers, booleans, arrays and nested objects as the target pipeline expects. [ADF create-run request body](https://learn.microsoft.com/en-us/rest/api/datafactory/pipelines/create-run?view=rest-datafactory-2018-06-01)
+The top-level keys of `parameters` are the published pipeline’s parameter names. Supply values of the types that pipeline declares. An array parameter named `filenames` takes an array of strings, even for one filename. For a pipeline that declares no parameters, pass `OBJECT_CONSTRUCT()`. [ADF create-run request body](https://learn.microsoft.com/en-us/rest/api/datafactory/pipelines/create-run?view=rest-datafactory-2018-06-01)
 
 ```sql
+SET adf_pipeline = '<published pipeline name>';
 CALL TRIGGER_PIPELINE(
   $adf_subscription_id, $adf_resource_group, $adf_factory, $adf_pipeline,
-  PARSE_JSON('{"filenames":["incoming/orders-01.csv","incoming/orders-02.csv"]}')::OBJECT
+  OBJECT_CONSTRUCT('filenames', ARRAY_CONSTRUCT('incoming/June orders.csv', 'incoming/O''Brien.csv'))
 );
 ```
 
-Execute this statement once for the intended run. On acceptance, Azure returns a receipt in this shape. Save the UUID from your own result.
+Azure returns `{"runId":"<ADF run UUID>"}` when it accepts the request. Save that UUID to monitor the run. A timeout can happen after Azure accepts a start. Check the pipeline, parameters and submission time in **Data Factory Studio → Monitor → Pipeline runs** before submitting again. [Recover a run ID](../how-to/troubleshoot.md#recover-a-run-id-after-an-uncertain-start)
 
-```json
-{"runId":"<ADF run UUID>"}
+### Pass application data from Python
+
+When filenames or other parameter values come from an application, pass them as data. This function takes an open Snowflake Python Connector connection configured with the installation’s caller role, warehouse, database and `API` schema. It serializes the supplied dictionary as JSON and lets the connector bind all five arguments. `PARSE_JSON` converts the final bound string to the `OBJECT` expected by the procedure. [Python Connector parameter binding](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-example#binding-data)
+
+```python
+import json
+
+
+def start_pipeline(
+    connection, subscription, resource_group, factory, pipeline, parameters
+):
+    payload = json.dumps(parameters, ensure_ascii=False, allow_nan=False)
+    with connection.cursor() as cursor:
+        cursor.execute("USE SECONDARY ROLES NONE")
+        cursor.execute(
+            "CALL TRIGGER_PIPELINE(%s, %s, %s, %s, PARSE_JSON(%s)::OBJECT)",
+            (subscription, resource_group, factory, pipeline, payload),
+        )
+        value = cursor.fetchone()[0]
+    result = json.loads(value) if isinstance(value, str) else value
+    return result["runId"]
 ```
 
-The receipt confirms submission. The pipeline can subsequently succeed, fail, or be cancelled. If the connection closes before you receive a receipt, check Data Factory Monitor for the submitted pipeline and time before considering a new start. [Resolve an uncertain start](../how-to/troubleshoot.md#recover-a-run-id-after-an-uncertain-start)
+For example, `parameters = {"filenames": ["inbox/résumé 1.csv", "archive/O'Brien.csv"]}` passes two independent filenames. Spaces, quotes and Unicode characters stay in their strings. Include any other required parameters alongside `filenames` at the top level, using the pipeline’s declared names. [Public Python handler](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py)
+
+**Decimal precision.** A high-precision JSON number nested in an `OBJECT` can lose digits when Snowflake passes it to Python. If every digit matters, declare that ADF parameter as a string and supply it as a JSON string, such as `{"amount":"9876543210.000000000123456789"}`. The receiving pipeline can convert it to its required decimal type. [Snowflake SQL and Python type mappings](https://docs.snowflake.com/en/developer-guide/udf-stored-procedure-data-type-mapping#sql-python-data-type-mappings)
 
 ## GET_PIPELINE_RUN
 
-```sql
-GET_PIPELINE_RUN(
-  subscription_id VARCHAR, resource_group VARCHAR, data_factory_name VARCHAR,
-  run_id VARCHAR
-) RETURNS VARIANT
+```text
+GET_PIPELINE_RUN(subscription_id VARCHAR, resource_group VARCHAR,
+                 data_factory_name VARCHAR, run_id VARCHAR) RETURNS VARIANT
 ```
 
-Use the UUID from the receipt or from **Data Factory Studio → Monitor → Pipeline runs**. You can run this example independently with any existing run ID in the authorized factory.
+Supply the UUID returned by `TRIGGER_PIPELINE` or an existing run UUID from Data Factory Monitor. You can use this call independently of the start procedure. Each call obtains the current status once.
 
 ```sql
 SET adf_run_id = '<existing ADF run UUID>';
@@ -78,23 +103,11 @@ CALL GET_PIPELINE_RUN(
 );
 ```
 
-Each call makes one observation. For example, an early response can look like this. [ADF get-run response](https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01)
-
-```json
-{
-  "runId": "<ADF run UUID>",
-  "pipelineName": "LoadFiles",
-  "status": "Queued",
-  "runStart": null,
-  "runEnd": null
-}
-```
-
-| Field | Meaning |
+| Returned field | Meaning |
 | --- | --- |
-| `runId` | Azure's UUID for this run. Use the same ID for later observations. |
-| `pipelineName` | Name of the pipeline that ran. |
-| `status` | ADF's current status. The smoke pipeline recognizes `Queued`, `InProgress` and `Canceling` as pending, and `Succeeded`, `Failed` and `Cancelled` as terminal. |
-| `runStart`, `runEnd` | Timestamp strings supplied by Azure. A missing timestamp is returned as JSON `null`. |
+| `runId` | Azure’s UUID for this run. Use the same ID for subsequent lookups. |
+| `pipelineName` | The published pipeline that ran. |
+| `status` | The current ADF state. The smoke job treats `Queued`, `InProgress` and `Canceling` as pending, and `Succeeded`, `Failed` and `Cancelled` as terminal. |
+| `runStart`, `runEnd` | Timestamp strings from Azure. A missing timestamp is returned as JSON `null`. |
 
-The private `ADF_REQUEST` Python procedure performs the HTTPS operations for both public calls. Only the owner holds a direct grant on that worker. [How federation works](../explanation/federation.md)
+A successful lookup can return `Failed` or `Cancelled` because `status` describes the ADF pipeline. Run activity details and diagnostics are available in Data Factory Monitor. [ADF run response](https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01) · [Follow a status lookup through federation](../tutorials/snowflake-wif.md)

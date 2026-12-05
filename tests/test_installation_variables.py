@@ -26,7 +26,11 @@ class InstallationVariableTests(unittest.TestCase):
         self.assertEqual(
             yaml.safe_load(binding.read_text()), {"variables": [{"group": GROUP}]}
         )
-        for name in ("bootstrap", "deploy", "smoke"):
+        self.assertEqual(
+            set(installation.read_document(project / installation.MODEL)["bootstrap"]),
+            set(setup.COORDINATES),
+        )
+        for name in ("deploy", "smoke"):
             document = yaml.safe_load((project / ".ado" / f"{name}.yml").read_text())
             self.assertEqual(
                 document["variables"], [{"template": "variables/runtime.yml"}]
@@ -67,6 +71,7 @@ class InstallationVariableTests(unittest.TestCase):
     ):
         model = installation.load_settings(installation.PROJECT / installation.MODEL)
         source = dict.fromkeys(setup.FIELDS, "demo")
+        source["SNOWFLAKE_ACCOUNT"] = "ORG-ACCOUNT"
         source["ADF_SUBSCRIPTION_ID"] = "00000000-0000-0000-0000-000000000001"
         by_label = {label: key for key, label in setup.FIELDS.items()}
 

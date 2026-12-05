@@ -13,6 +13,7 @@ nav = [
     { "Trace Snowflake federation" = "tutorials/snowflake-wif.md" },
   ] },
   { "How-to guides" = [
+    { "Run the administrator bootstrap" = "how-to/administrator-bootstrap.md" },
     { "Configure identity and access" = "how-to/identity-access.md" },
     { "Register Azure Pipelines" = "how-to/enroll-pipelines.md" },
     { "Troubleshoot a call" = "how-to/troubleshoot.md" },

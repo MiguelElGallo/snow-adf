@@ -1,173 +1,136 @@
 # Grant and verify identity access
 
-Use this guide to review the permissions for one installation on Azure public cloud. You need the subscription, resource group and name of an existing classic Azure Data Factory. The deployment operator can run every **Read** check below. A **Change** block shows what the approved `snow-adf-bootstrap` pipeline runs when an object is missing. To apply those changes, queue that pipeline with `phase=complete`. [Deploy and run a pipeline](../tutorials/deploy-and-run.md)
+Use this guide to review the permissions for one classic Azure Data Factory in Azure public cloud. The Azure resource administrator, Entra administrator and Azure DevOps administrator can each use their own workstation login. An identity owner can handle just one federation binding. For a first installation, follow the administrator handoff sequence. [Bootstrap with your administrators](administrator-bootstrap.md)
 
 ## Agree on access with the administrators
 
-| Who or what | Access to grant |
+| Principal | Required access and purpose |
 | --- | --- |
-| Azure bootstrap operator | Read the factory, identities, role definitions and the principals’ assignments across the subscription, including inherited assignments. Managed Identity Contributor in the factory’s resource group covers creation of the two identities and their federated credentials. RBAC setup also needs `Microsoft.Authorization/roleDefinitions/write` at that group and `Microsoft.Authorization/roleAssignments/write` at the two assignment scopes below. Subscription-level `Microsoft.ManagedIdentity/register/action` is needed only if the provider is unregistered. [Built-in identity roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/identity#managed-identity-contributor) |
-| Entra tenant administrator | Allow the operator to look up app registrations and service principals. If the Snowflake enterprise application is missing, a principal permitted to create service principals in this tenant must perform that part of bootstrap. Microsoft lists Cloud Application Administrator and Application Administrator for this operation. Azure subscription ownership and Entra directory permissions are separate grants. |
-| Azure DevOps administrator | Allow the enrollment operator to read the private source repository, create GUI folders and definitions, and manage the Library group, administrative pool, queue and their pipeline permissions. Give the bootstrap operator permission to create or verify the project service connection, its branch check and its authorized pipelines. [Enroll the definitions](enroll-pipelines.md) |
-| Snowflake bootstrap administrator | Make an `ACCOUNTADMIN` Snowflake CLI connection available to the OS user of the dedicated `snow-adf-bootstrap` agent. The same agent needs the operator’s tenant-scoped Azure CLI session. Use a reviewed `main` commit for the administrative job. |
-| Release identity | Azure Reader on **its own identity resource** lets the `AzureCLI@2` job select the subscription. Authorize only `snow-adf-deploy` and `snow-adf-smoke` on the federated service connection. In Snowflake the `<database>_CI` service user receives `<database>_OWNER` for DCM and `<database>_CALLER` for smoke tests. |
-| Runtime identity | The factory-scoped custom role permits starting **any pipeline in that factory** and reading a run by ID. Its federated credential accepts the designated Snowflake secret. The runtime has no Azure DevOps role or Snowflake login. |
-| SQL caller | A Snowflake administrator grants `<database>_CALLER` to the caller’s user or role. It includes warehouse, database, schema and public procedure usage. The caller uses their normal Snowflake login. |
+| Azure resource and RBAC administrators | Read the factory, identities, provider registration, role definition and subscription-visible assignments. Managed Identity Contributor on the resource group can create the identities and their federated credentials. Creating the custom role needs `Microsoft.Authorization/roleDefinitions/write` at its assignable scope. Assigning the two roles needs `Microsoft.Authorization/roleAssignments/write` on the CI identity and the factory. Registering the provider needs `Microsoft.ManagedIdentity/register/action` at subscription scope. |
+| Entra administrator | Read the tenant-local service principal for Snowflake’s published application. Creating it when absent needs permission to create service principals in the tenant. Application Administrator and Cloud Application Administrator are examples. |
+| Azure DevOps administrator | Register the two release definitions, prepare the project’s private ARM service connection and manage its branch check, pipeline permissions and the installation Library group. |
+| CI managed identity | Azure Reader on **its own identity resource**, allowing the Azure CLI release task to select the subscription. Snowflake binds its **principal ID** to the service user. The deploy job selects the owner role. The smoke job selects the caller role and disables secondary roles. |
+| Runtime managed identity | A custom role on **one factory** allows it to start any published pipeline in that factory and read a pipeline run by UUID. The public procedures accept factory coordinates from the SQL caller. Additional Azure grants on this identity would expand the accessible factories. |
+| Application caller | The Snowflake access administrator grants the installation’s `<DATABASE>_CALLER` to the application role. The caller uses their own Snowflake login, the configured warehouse and the two public procedures. |
 
-The private agent queue is authorized for bootstrap alone. The three product definitions can read the installation variable group. The service connection and administrative queue are restricted to `refs/heads/main`. Configure the repository’s branch policies if the project requires pull-request approval. [Azure custom role permissions](https://learn.microsoft.com/en-us/azure/role-based-access-control/custom-roles) · [Microsoft Entra enterprise applications](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/create-service-principal-cross-tenant)
+Run `uv run scripts/setup.py resources --mode plan` for the Azure resource work and `uv run scripts/setup.py entra --mode plan` for the directory work, using the agreed private settings file. Each prints its native commands. Use `--mode apply` to approve individual missing changes, or `--mode verify` to read an existing configuration and save its handoff. Teams that separate identity creation and RBAC administration can perform the corresponding native commands below under their own authorizations, then run `resources --mode verify`. [Installation settings](../reference/settings.md)
 
 ## Check the tenant and factory
 
-Set these Bash variables to the values selected in the wizard. Later commands share them. Use a URL-encoded project name in `project_url` if it contains spaces.
+These Bash examples use Azure CLI and Python 3. Run them from the reviewed private checkout. Replace the placeholders with values from the installation file.
 
 ```bash
-export ADF_SUBSCRIPTION_ID='<subscription UUID>'
-export ADF_RESOURCE_GROUP='<existing resource group>'
-export ADF_FACTORY_NAME='<existing factory name>'
-export ADF_CI_IDENTITY_NAME='id-snow-adf-ci'
-export ADF_RUNTIME_IDENTITY_NAME='id-snow-adf-runtime'
-sub="$ADF_SUBSCRIPTION_ID"
-group="$ADF_RESOURCE_GROUP"
-ci="$ADF_CI_IDENTITY_NAME"
-runtime="$ADF_RUNTIME_IDENTITY_NAME"
-project_url='https://dev.azure.com/<organization>/<project>'
-devops_resource='499b84ac-1321-427f-aa17-267ca6975798'
-```
+tenant='<Entra tenant UUID>'
+sub='<Azure subscription UUID>'
+group='<resource group>'
+factory='<existing factory name>'
+ci='id-snow-adf-ci'
+runtime='id-snow-adf-runtime'
 
-**Read.** Check the target subscription and the active directory for Graph lookups. The first result must say `Enabled`. Its `tenantId` must equal the second result. If the CLI is signed out, sign in with `az login --tenant '<tenant UUID>'` and select the target using `az account set --subscription "$sub"`.
-
-```bash
-az account show --subscription "$sub" --query '{subscription:id,tenantId:tenantId,state:state}' -o json
-az account show --query tenantId -o tsv
-```
-
-**Read.** Resolve the factory’s actual resource ID and region. One row of type `Microsoft.DataFactory/factories` confirms the target. An empty result means the deployment needs an existing factory at this location.
-
-```bash
-az resource list -g "$group" -n "$ADF_FACTORY_NAME" --resource-type Microsoft.DataFactory/factories \
-  --subscription "$sub" --query '[].{id:id,location:location,type:type}' -o json
-```
-
-Use the returned values here. `group_id` is the resource path up to and including the resource group.
-
-```bash
-factory_id='<id from the factory row>'
-region='<location from the factory row>'
+az account show --subscription "$sub" --query '{subscription:id,tenant:tenantId,state:state}' -o json
 group_id="/subscriptions/$sub/resourceGroups/$group"
+factory_path="$group_id/providers/Microsoft.DataFactory/factories/$factory"
+az resource show --ids "$factory_path" --subscription "$sub" \
+  --query '{id:id,region:location,type:type}' -o json
+```
+
+Require the agreed tenant, an enabled subscription and a resource of type `Microsoft.DataFactory/factories`. Copy the factory ID and region from the response. A denied read goes to the resource owner. An absent factory needs to be provisioned separately.
+
+```bash
+factory_id=$(az resource show --ids "$factory_path" --subscription "$sub" --query id -o tsv)
+region=$(az resource show --ids "$factory_path" --subscription "$sub" --query location -o tsv)
+az provider show -n Microsoft.ManagedIdentity --subscription "$sub" --query registrationState -o tsv
+```
+
+If the provider is `NotRegistered`, its subscription administrator can run the following command and repeat the read. For `Registering`, wait for `Registered` before proceeding.
+
+```bash
+az provider register -n Microsoft.ManagedIdentity --wait --subscription "$sub"
 ```
 
 ## Check the enterprise application and identity names
 
-Snowflake publishes the application that Azure tokens for Snowflake address. Its global application ID is the same in every customer installation. Its **service principal** is the tenant’s local instance. Each of the two managed identities also gets its own service principal from Azure. [Snowflake’s Azure WIF setup](https://docs.snowflake.com/en/user-guide/workload-identity-federation)
-
-**Read.** Look up the publisher’s application by immutable app ID in the active tenant. One enabled result can be reused. An empty list means the local enterprise application needs to be added.
+The Entra administrator runs the directory commands in a session for the agreed tenant. A directory-only administrator can sign in with `az login --tenant "$tenant" --allow-no-subscriptions`. First compare the active tenant to the private settings.
 
 ```bash
+az account show --query tenantId -o tsv
 snowflake_app='fd3f753b-eed3-462c-b6a7-a4b5bb650aad'
-az ad sp list --filter "appId eq '$snowflake_app'" \
-  --query '[].{id:id,name:displayName,appId:appId,enabled:accountEnabled}' --only-show-errors -o json
+az ad sp list --all --filter "appId eq '$snowflake_app'" \
+  --query '[].{app:appId,principal:id,enabled:accountEnabled}' -o json
 ```
 
-**Change, then read back.** When that lookup is empty, the job adds the local service principal for the published app. Repeat the preceding lookup and expect one enabled row with the same `appId` and a tenant-local `id`. These Graph commands use the signed-in directory.
+Reuse one enabled local service principal for this published app ID. If the read succeeds and returns an empty list, an authorized Entra administrator can create the local instance. Repeat the list command and expect one enabled row. A disabled or ambiguous result needs its owner’s review. Snowflake owns the app registration. Azure creates a separate service principal for each user-assigned managed identity (UAMI). [Snowflake workload identity federation](https://docs.snowflake.com/en/user-guide/workload-identity-federation)
 
 ```bash
-az ad sp create --id "$snowflake_app" \
-  --query '{id:id,name:displayName,appId:appId}' --only-show-errors -o json
-```
-
-**Read.** The wizard searches both kinds of directory object for each selected identity name. Multiple directory objects can share a display name. The resource ID, installation tags and existing role assignments determine whether the job can reuse a managed identity.
-
-```bash
-for name in "$ci" "$runtime"; do
-  az ad app list --all --filter "displayName eq '$name'" \
-    --query '[].{name:displayName,objectId:id,applicationId:appId}' --only-show-errors -o json
-  az ad sp list --all --filter "displayName eq '$name'" \
-    --query '[].{name:displayName,principalId:id,applicationId:appId,type:servicePrincipalType}' \
-    --only-show-errors -o json
-done
+az ad sp create --id "$snowflake_app" --query '{app:appId,principal:id,enabled:accountEnabled}' -o json
 ```
 
 ## Create or verify the managed identities
 
-**Read.** Check provider registration and inventory. `Registered` means the provider is ready. A matching identity name means bootstrap reads its tags. A missing name means bootstrap will create that identity in the **factory’s** region.
-
-```bash
-az provider show -n Microsoft.ManagedIdentity --query registrationState --subscription "$sub" -o tsv
-az resource list -g "$group" --resource-type Microsoft.ManagedIdentity/userAssignedIdentities \
-  --query '[].name' --subscription "$sub" -o json
-```
-
-**Change if required.** Register the provider only when the first read reports another state. Repeat `az provider show` to confirm `Registered`.
-
-```bash
-az provider register -n Microsoft.ManagedIdentity --wait --subscription "$sub" --only-show-errors -o json
-```
-
-**Prepare locally.** These public identifiers use the same deterministic UUID calculation as bootstrap. The installation tag distinguishes one factory’s identities from another’s. Run the role-body example below from the repository root.
+Read each requested identity directly by name in the target resource group. On an existing identity, check its full ARM resource ID, tenant and both installation tags. A permission error requires access review. Only `ResourceNotFound` identifies a missing identity for this step.
 
 ```bash
 stable_id() {
   python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1].casefold()))' "$1"
 }
-installation_tag=$(stable_id "$factory_id/snow-adf")
-runtime_role_id=$(stable_id "$factory_id/pipeline-runner")
-```
-
-**Change.** The job creates each missing identity with its purpose and installation tags. A matching name owned by a different installation stops the job.
-
-```bash
-az identity create -g "$group" -n "$ci" -l "$region" \
-  --tags "snow-adf-installation=$installation_tag" snow-adf-identity=ci \
-  --subscription "$sub" --only-show-errors -o json
-
-az identity create -g "$group" -n "$runtime" -l "$region" \
-  --tags "snow-adf-installation=$installation_tag" snow-adf-identity=runtime \
-  --subscription "$sub" --only-show-errors -o json
-```
-
-**Read back.** Expect two different `clientId` and `principalId` values and the requested tags. The **client ID** selects an identity during token exchange. The **principal ID** identifies the directory object for Azure role assignments and, for CI, Snowflake login. The **resource ID** is the ARM path used as a permission scope.
-
-```bash
+tag=$(stable_id "$factory_id/snow-adf")
+role_id=$(stable_id "$factory_id/pipeline-runner")
 for name in "$ci" "$runtime"; do
   az identity show -g "$group" -n "$name" --subscription "$sub" \
-    --query '{name:name,clientId:clientId,principalId:principalId,id:id,tags:tags}' -o json
+    --query '{name:name,resource:id,tenant:tenantId,client:clientId,principal:principalId,tags:tags}' -o json
 done
 ```
+
+If the CI identity is absent and you approve creating it, run this command.
+
+```bash
+az identity create -g "$group" -n "$ci" -l "$region" --subscription "$sub" \
+  --tags "snow-adf-installation=$tag" snow-adf-identity=ci
+```
+
+If the runtime identity is absent and you approve creating it, run this command.
+
+```bash
+az identity create -g "$group" -n "$runtime" -l "$region" --subscription "$sub" \
+  --tags "snow-adf-installation=$tag" snow-adf-identity=runtime
+```
+
+Repeat the two identity reads. The `snow-adf-installation` tag must equal `$tag`. The `snow-adf-identity` tag identifies `ci` or `runtime`. A reused name with different tags requires a decision from the identity owner.
+
+The **resource ID** sets an Azure scope. The **principal ID** identifies the tenant object for RBAC and, for CI, the Snowflake user binding. The **client ID** selects which identity to use for token exchange. Preserve all three identifiers for each identity.
 
 ## Verify the two Azure assignments
 
-Set the following values from the identity readback.
+The role definition’s **assignable scope** is the resource group. The runtime **role assignment** is on the factory. Compare each principal’s visible grants before approving a write.
 
 ```bash
-ci_id='<CI resource ID>'
-ci_principal='<CI principal ID>'
-runtime_principal='<runtime principal ID>'
 reader='acdd72a7-3385-48ef-bd42-f606fba81ae7'
-```
-
-**Read.** Examine the custom role definition at the resource group and all visible assignments to each principal, including inherited assignments. Bootstrap reuses an exact match and stops on unexpected assignments. The expected rows are Reader on `ci_id` for CI and the custom role on `factory_id` for runtime.
-
-```bash
+ci_id=$(az identity show -g "$group" -n "$ci" --subscription "$sub" --query id -o tsv)
+ci_principal=$(az identity show -g "$group" -n "$ci" --subscription "$sub" --query principalId -o tsv)
+runtime_principal=$(az identity show -g "$group" -n "$runtime" --subscription "$sub" --query principalId -o tsv)
+role_name="Snow ADF pipeline runner $(printf '%s' "$role_id" | cut -c1-12)"
 az role definition list --scope "$group_id" --custom-role-only true --subscription "$sub" \
-  --query "[?name=='$runtime_role_id'].{id:name,scope:assignableScopes,permissions:permissions}" -o json
+  --query "[?name=='$role_id' || roleName=='$role_name'].{id:name,name:roleName,scopes:assignableScopes,permissions:permissions}" -o json
 for principal in "$ci_principal" "$runtime_principal"; do
   az role assignment list --all --include-inherited --assignee-object-id "$principal" \
     --fill-principal-name false --fill-role-definition-name false --subscription "$sub" \
-    --query '[].{principal:principalId,role:roleDefinitionId,scope:scope}' -o json
+    --query '[].{id:id,principal:principalId,role:roleDefinitionId,scope:scope,condition:condition}' -o json
 done
 ```
 
-**Change.** When the role definition is missing, bootstrap creates it with the resource group as its only **assignable scope**. The permission file contains exactly `Microsoft.DataFactory/factories/pipelines/createrun/action` and `Microsoft.DataFactory/factories/pipelineruns/read`. This command defines the role. The assignments below grant access. [Role permission file](https://github.com/MiguelElGallo/snow-adf/blob/main/infra/runtime-role.json)
+Expect the role definition to contain exactly `Microsoft.DataFactory/factories/pipelines/createrun/action` and `Microsoft.DataFactory/factories/pipelineruns/read` in one permission entry. The other action lists are empty. Each principal should have one unconditional assignment. For CI it is Reader on `ci_id`. For runtime it is the custom role on `factory_id`. The list covers assignments to those principals visible in this subscription. Review any group memberships, management-group grants and access in other subscriptions separately with the Azure access owner. [Check effective access to an Azure resource](https://learn.microsoft.com/en-us/azure/role-based-access-control/check-access)
+
+When the definition is absent, the following command preserves the deterministic role ID for this installation. The public `infra/runtime-role.json` supplies the two allowed actions. Re-run the definition lookup before assigning the role.
 
 ```bash
-role_body=$(python3 - "$group_id" "$runtime_role_id" <<'PY'
+role_body=$(python3 - "$group_id" "$role_name" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-group_id, role_id = sys.argv[1:]
+group_id, role_name = sys.argv[1:]
 print(json.dumps({"properties": {
-    "roleName": "Snow ADF pipeline runner " + role_id[:12],
+    "roleName": role_name,
     "description": "Start classic Azure Data Factory pipelines and read their run status.",
     "type": "CustomRole",
     "assignableScopes": [group_id],
@@ -175,77 +138,128 @@ print(json.dumps({"properties": {
 }}))
 PY
 )
-az rest --method put \
-  --url "https://management.azure.com$group_id/providers/Microsoft.Authorization/roleDefinitions/$runtime_role_id?api-version=2022-04-01" \
-  --body "$role_body" --subscription "$sub" --only-show-errors -o json
+az rest --method put --subscription "$sub" --body "$role_body" \
+  --url "https://management.azure.com$group_id/providers/Microsoft.Authorization/roleDefinitions/$role_id?api-version=2022-04-01"
 ```
 
-**Change, then read back.** The job grants Reader on the CI identity itself and the custom role on the single factory. The assignment IDs are stable across reruns. Repeat the preceding `az role assignment list` calls. Compare the principal, final role UUID and entire scope of each row.
+Apply each missing grant at its exact scope after reviewing the principal and its current federated credentials. Restoring a missing grant gives the already-federated workload that access as soon as Azure propagates the change. The installer checks the corresponding `bind-ci.json` or `bind-runtime.json` in the same handoff directory. Obtain that record from the binding owner over your authenticated private channel. An Azure access owner can also verify the exact trust with its issuer, apply the reviewed repair, then repeat `resources --mode verify`.
 
 ```bash
 ci_assignment=$(stable_id "$ci_id/$reader/$ci_principal")
-runtime_assignment=$(stable_id "$factory_id/$runtime_role_id/$runtime_principal")
-az role assignment create --assignee-object-id "$ci_principal" --assignee-principal-type ServicePrincipal \
-  --role "$reader" --scope "$ci_id" --name "$ci_assignment" --subscription "$sub" --only-show-errors -o json
-az role assignment create --assignee-object-id "$runtime_principal" --assignee-principal-type ServicePrincipal \
-  --role "$runtime_role_id" --scope "$factory_id" --name "$runtime_assignment" \
-  --subscription "$sub" --only-show-errors -o json
 ```
+
+If the verified CI identity is missing Reader on its own resource, approve this grant independently.
+
+```bash
+az role assignment create --assignee-object-id "$ci_principal" --assignee-principal-type ServicePrincipal \
+  --role "$reader" --scope "$ci_id" --name "$ci_assignment" --subscription "$sub"
+```
+
+If the verified runtime identity is missing the reviewed factory role, approve this grant independently.
+
+```bash
+runtime_assignment=$(stable_id "$factory_id/$role_id/$runtime_principal")
+az role assignment create --assignee-object-id "$runtime_principal" --assignee-principal-type ServicePrincipal \
+  --role "$role_id" --scope "$factory_id" --name "$runtime_assignment" --subscription "$sub"
+```
+
+Repeat the assignment lookup. Match the entire scope, principal, role UUID and empty condition. The handoff records the actual assignment IDs, including an existing assignment that already grants the approved access.
 
 ## Bind and verify each federated credential
 
-**Read the CI claim source.** Bootstrap creates or verifies `sc-snow-adf-deploy` as a private Azure Resource Manager service connection, using the CI **client ID**. Azure DevOps supplies its issuer and subject. Copy the pair exactly, including case and trailing slashes. The representation can differ between new and older service connections. Now check that the subscription, tenant and client belong to this installation. [Microsoft’s service connection guide](https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops)
+Each identity trusts a different workload. A federated identity credential (FIC) accepts a particular issuer, case-sensitive subject and audience on that identity.
+
+| Identity and credential | Where the Azure identity owner gets the claims | Where the identity is used |
+| --- | --- | --- |
+| CI · `azure-devops` | The DevOps administrator supplies `prepare.json` from the ready private service connection `sc-snow-adf-deploy`. | The Snowflake connector requests an Entra token for resource `api://fd3f753b-eed3-462c-b6a7-a4b5bb650aad` and signs in as `<DATABASE>_CI`. |
+| Runtime · `snowflake-runtime` | The Snowflake administrator supplies `snowflake.json` with verified foundation and identity, from `DESC SECRET <DATABASE>.API.ADF_IDENTITY`. | The private worker asks Entra for an access token with scope `https://management.azure.com/.default` and calls the authorized factory. |
+
+**Before the CI binding**, the DevOps owner checks the endpoint’s project, tenant, subscription and CI client ID. Under **Project settings → Service connections → sc-snow-adf-deploy → Security**, review the endpoint’s **User** and **Administrator** roles and any classic build or release pipelines that can use it. The pipeline permissions inventory covers YAML authorizations. A new endpoint must have **Open access** off and zero authorized pipeline IDs when its claims are handed to Azure. For adoption of an authorized endpoint, verify the existing deploy/smoke IDs, their private repository and YAML, the exact Library group and the enabled branch control. Limit who can edit these definitions, the repository, the endpoint and the group. [Azure Pipelines resource permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops)
+
+The DevOps owner can read the endpoint’s generated values directly. Use the URL-encoded private project name. Preserve issuer and subject exactly, including case and trailing slashes.
 
 ```bash
-endpoint_url="$project_url/_apis/serviceendpoint/endpoints?endpointNames=sc-snow-adf-deploy&api-version=7.1"
-az rest --method get --url "$endpoint_url" --resource "$devops_resource" \
-  --query 'value[].{name:name,subscription:data.subscriptionId,tenant:authorization.parameters.tenantid,client:authorization.parameters.serviceprincipalid,issuer:authorization.parameters.workloadIdentityFederationIssuer,subject:authorization.parameters.workloadIdentityFederationSubject}' -o json
+project_url='https://dev.azure.com/<organization>/<project>'
+ado_resource='499b84ac-1321-427f-aa17-267ca6975798'
+az rest --method get --resource "$ado_resource" \
+  --url "$project_url/_apis/serviceendpoint/endpoints?endpointNames=sc-snow-adf-deploy&api-version=7.1" \
+  --query 'value[].{endpoint:id,tenant:authorization.parameters.tenantid,client:authorization.parameters.serviceprincipalid,issuer:authorization.parameters.workloadIdentityFederationIssuer,subject:authorization.parameters.workloadIdentityFederationSubject}' -o json
 ```
 
-**Read the runtime claim source.** In Snowflake replace `SNOW_ADF` with your selected database and use an authorized role to read the public issuer and subject of its stable WIF secret. Bootstrap creates the secret in the foundation phase and preserves it on subsequent deployments. Investigate a changed pair before rebinding.
+The Snowflake administrator uses the configured database. The following example uses `SNOW_ADF`.
 
 ```sql
-USE DATABASE SNOW_ADF;
-DESC SECRET API.ADF_IDENTITY
+DESC SECRET SNOW_ADF.API.ADF_IDENTITY
   ->> SELECT "workload_identity_federation_issuer" AS ISSUER,
              "workload_identity_federation_subject" AS SUBJECT FROM $1;
 ```
 
-**Read.** List both identities’ federated credentials. An empty list indicates a credential to create. An existing credential must match its expected name and all three claims. Bootstrap stops if an identity contains an additional credential.
+The Azure identity owner runs `bind-ci` or `bind-runtime` with the appropriate private handoffs. To review the native equivalent, set the four variables below for **one** identity at a time. List every credential first. An empty list permits creation after approval. Reuse an existing FIC only when it is the sole entry, its name matches, and the exact issuer, explicit subject and singleton audience match. An additional FIC, a claims-matching expression or a different tuple requires owner review.
 
 ```bash
-for name in "$ci" "$runtime"; do
-  az identity federated-credential list -g "$group" --identity-name "$name" --subscription "$sub" \
-    --query '[].{name:name,issuer:issuer,subject:subject,audiences:audiences}' -o json
-done
+identity_name='<the selected CI or runtime identity name>'
+credential_name='<azure-devops or snowflake-runtime>'
+issuer='<issuer from this credential’s issuing service>'
+subject='<subject from the same service>'
+az identity federated-credential list -g "$group" --identity-name "$identity_name" --subscription "$sub" \
+  --query '[].{name:name,issuer:issuer,subject:subject,audiences:audiences,expression:claimsMatchingExpression}' -o json
 ```
 
-**Change.** The job uses the pair supplied by Azure DevOps on CI and the pair from `DESC SECRET` on runtime. In Azure public cloud both credentials accept exactly the audience `api://AzureADTokenExchange`. [Entra federated credentials](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust-user-assigned-managed-identity)
+For the single approved, absent credential, create it and repeat the list. Both FICs use the exchange audience `api://AzureADTokenExchange` in Azure public cloud. The tokens used to sign in to Snowflake and access ARM have their own destinations, as shown above. [Snowflake’s Microsoft Azure token resource](https://docs.snowflake.com/en/developer-guide/snowflake-rest-api/authentication)
 
 ```bash
-ci_issuer='<issuer returned by Azure DevOps>'
-ci_subject='<subject returned by Azure DevOps>'
-sf_issuer='<ISSUER returned by DESC SECRET>'
-sf_subject='<SUBJECT returned by DESC SECRET>'
-aud='api://AzureADTokenExchange'
-az identity federated-credential create -g "$group" --identity-name "$ci" --name azure-devops \
-  --issuer "$ci_issuer" --subject "$ci_subject" --audiences "$aud" --subscription "$sub" --only-show-errors -o json
-az identity federated-credential create -g "$group" --identity-name "$runtime" --name snowflake-runtime \
-  --issuer "$sf_issuer" --subject "$sf_subject" --audiences "$aud" --subscription "$sub" --only-show-errors -o json
+az identity federated-credential create -g "$group" --identity-name "$identity_name" --name "$credential_name" \
+  --issuer "$issuer" --subject "$subject" --audiences api://AzureADTokenExchange --subscription "$sub"
+az identity federated-credential show -g "$group" --identity-name "$identity_name" --name "$credential_name" \
+  --subscription "$sub" --query '{name:name,issuer:issuer,subject:subject,audiences:audiences}' -o json
 ```
 
-**Read back.** Check each named credential against its original source. Both `audiences` arrays should contain just the exchange audience.
+**Before release authorization**, open **Approvals and checks** on the exact service connection. Require an enabled **Branch control** for `refs/heads/main`. If the API omits the enabled flag, inspect that exact check ID in the UI. A menu offering **Disable** confirms it is enabled. If it offers **Enable**, its owner must enable it and verify again. Supply `--confirmed-check-id <ID>` only after observing the enabled check. The installer also needs a readable current revision when the flag is missing. Configure repository pull-request policies separately and verify that the two release IDs are the only authorized YAML definitions after `finalize`. [Register the release pipelines](enroll-pipelines.md)
+
+## Delegate federation on one identity
+
+An Azure RBAC administrator can grant **Managed Identity Federated Identity Credential Contributor** on the resource ID of just the selected identity. Read the full built-in role and the delegate’s current access first. An operator who can add a federated credential can allow another workload to act as that identity, including its access to Snowflake or the factory.
 
 ```bash
-az identity federated-credential show -g "$group" --identity-name "$ci" --name azure-devops \
-  --subscription "$sub" --query '{issuer:issuer,subject:subject,audiences:audiences}' -o json
-az identity federated-credential show -g "$group" --identity-name "$runtime" --name snowflake-runtime \
-  --subscription "$sub" --query '{issuer:issuer,subject:subject,audiences:audiences}' -o json
+fic_role='7e559ce2-48d7-4b27-9128-fa1b247f1308'
+identity_id='<selected managed identity ARM resource ID>'
+delegate_id='<Entra object ID of the approved user>'
+az role definition list --name "$fic_role" --subscription "$sub" \
+  --query '[].{name:roleName,permissions:permissions}' -o json
+az role assignment list --assignee-object-id "$delegate_id" --scope "$identity_id" \
+  --include-inherited --subscription "$sub" -o json
+```
+
+When the individual delegation is approved and missing, grant it and repeat the assignment lookup. Verify the delegate, role UUID and exact identity scope.
+
+```bash
+az role assignment create --assignee-object-id "$delegate_id" --assignee-principal-type User \
+  --role "$fic_role" --scope "$identity_id" --subscription "$sub"
+```
+
+Some organizations separately delegate ownership of an **existing app registration** to an Entra user. An authorized Entra administrator can inspect, grant and read back that directory ownership with the commands below. This optional example applies to a corporate app registration. Snow ADF uses the two Azure managed identities and Snowflake’s existing publisher app.
+
+```bash
+app_object_id='<corporate app registration object ID>'
+operator_id='<approved Entra user object ID>'
+az ad app owner list --id "$app_object_id" --query '[].id' -o json
+```
+
+If the directory read succeeded, the approved user is absent and the app owner has authorized the delegation, add that user.
+
+```bash
+az ad app owner add --id "$app_object_id" --owner-object-id "$operator_id"
+```
+
+Read the owners again and confirm that the approved user's object ID is present.
+
+```bash
+az ad app owner list --id "$app_object_id" --query '[].id' -o json
 ```
 
 ## Confirm the Snowflake end of both trusts
 
-**Read.** With the default product database, run the statements below as the bootstrap administrator. For a different database, substitute its name in the user and object names.
+The deployment login must have one active `AZURE` workload identity method with issuer `https://login.microsoftonline.com/<tenant-id>/v2.0` and the CI **principal ID** as subject. With the example database, a Snowflake administrator can check the service user as follows.
 
 ```sql
 SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER SNOW_ADF_CI
@@ -254,11 +268,6 @@ SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER SNOW_ADF_CI
              TRY_PARSE_JSON("additional_info"::VARCHAR):subject::VARCHAR AS SUBJECT
       FROM $1;
 SHOW GRANTS TO USER SNOW_ADF_CI;
-DESC NETWORK RULE SNOW_ADF.API.ADF_HOSTS;
 ```
 
-Expect one active `AZURE` method with issuer `https://login.microsoftonline.com/<tenant-id>/v2.0` and the **CI principal ID** as its subject. The Snowflake connector requests a token for the published Snowflake application, whose resource URI is `api://fd3f753b-eed3-462c-b6a7-a4b5bb650aad`.
-
-The owner role can create the DCM project, procedures and stages in the `API` schema. It can use the configured warehouse, Snowflake’s PyPI package repository, the external access integration and the WIF secret. The caller role can use the warehouse and the two public procedures. The private worker runs under the owner’s rights. [Snowflake foundation grants](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/bootstrap/foundation.sql)
-
-The runtime uses the secret’s assertion with its **runtime client ID** at `login.microsoftonline.com` and asks Entra for `https://management.azure.com/.default`. Its network rule permits those two services on port 443, `login.microsoftonline.com:443` and `management.azure.com:443`. Verify an existing run through the public `GET_PIPELINE_RUN` procedure. [Learn WIF in a working installation](../tutorials/snowflake-wif.md) · [How the two trusts work](../explanation/federation.md)
+The hosted `verify` job confirms the login and DCM project owner. To check the runtime trust without starting a pipeline, call `GET_PIPELINE_RUN` for a known factory run with the application caller role. [Trace both WIF exchanges](../tutorials/snowflake-wif.md) · [Deploy and verify the procedures](../tutorials/deploy-and-run.md)

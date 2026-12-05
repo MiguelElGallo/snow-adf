@@ -1,142 +1,161 @@
-# Register the three Azure Pipelines in a GUI folder
+# Register Azure Pipelines in a GUI folder
 
-Use this guide to create or verify the three product definitions in **Azure DevOps → Pipelines → All**. The GUI folder organizes the definitions. Their YAML files live in `.ado/` on the default `main` branch of your private Azure Repos repository. For a first installation that also sets up identities, use the [deployment tutorial](../tutorials/deploy-and-run.md).
+The tool uses two definitions in **Azure DevOps → Pipelines → All**. `snow-adf-deploy` loads `/.ado/deploy.yml` to verify, plan or deploy. `snow-adf-smoke` loads `/.ado/smoke.yml` to exercise the stored procedures. Both select Microsoft-hosted Ubuntu by default.
 
-## Add the product to a populated private repository
+## Put the product on private main
 
-If the reviewed product files already exist on private `main`, proceed to folder selection. To add them to a repository that contains other files, work on a feature branch in a fresh clone. Use a shell with Git, tar and rsync. Replace the private HTTPS clone URL below.
+Use the root of a private Azure Repos repository. Start both import paths by cloning the public release and reviewing its commit. Exporting its tracked files lets Azure Repos keep its own SHA-1 history.
 
 ```bash
-PRIVATE_REPO_URL='<private Azure Repos HTTPS clone URL>'
-git clone --branch main https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
-GIT_DEFAULT_HASH=sha1 git clone --branch main "$PRIVATE_REPO_URL" snow-adf-private
-git -C snow-adf-private switch -c feature/enroll-snow-adf
+git clone --branch 0.1.0 --single-branch https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
 git -C snow-adf-public log -1 --oneline
+git -C snow-adf-public rev-parse '0.1.0^{commit}'
 ```
 
-After you review the public commit, export it into a temporary directory. The first rsync copies only missing files into the feature branch. The second runs in dry-run mode and lists any source files whose contents still differ, including a pre-existing README, license or `.gitignore`.
+For an empty destination, first read its remote refs. The commands below stage the public files only after Git successfully contacts the private repository and confirms it has no refs.
 
 ```bash
-snapshot=$(mktemp -d)
-git -C snow-adf-public archive --format=tar --output="$snapshot/source.tar" HEAD
-mkdir "$snapshot/source"
-tar -xf "$snapshot/source.tar" -C "$snapshot/source"
-rsync -a --ignore-existing "$snapshot/source/" snow-adf-private/
-rsync -rcni "$snapshot/source/" snow-adf-private/
-git -C snow-adf-private status --short
+PRIVATE_REPO_URL='<empty private Azure Repos HTTPS clone URL>'
+if refs=$(git ls-remote "$PRIVATE_REPO_URL") && [ -z "$refs" ]; then
+  git init --object-format=sha1 -b main snow-adf-private &&
+    git -C snow-adf-private remote add origin "$PRIVATE_REPO_URL" &&
+    snapshot=$(mktemp -d) &&
+    git -C snow-adf-public archive --format=tar --output="$snapshot/source.tar" HEAD &&
+    tar -xf "$snapshot/source.tar" -C snow-adf-private &&
+    git -C snow-adf-private add -- . &&
+    git -C snow-adf-private diff --cached --stat
+else
+  echo 'Check repository access or use the populated-repository path below.'
+fi
 ```
 
-Review collisions with the owners of the existing files. Merge the private-settings ignore rules from the source `.gitignore`, preserve unrelated project files, and verify that the product YAML, scripts and Snowflake definitions occupy their expected root-relative paths. A dedicated repository is also an option when those paths are already used by another application.
-
-```bash
-git -C snow-adf-private add -- .
-git -C snow-adf-private diff --cached --stat
-```
-
-After reviewing the staged changes, commit and push the feature branch.
+After reviewing the staged files, commit and push using the Git credentials for the private repository. Make `main` its default branch.
 
 ```bash
 git -C snow-adf-private commit -m "Add Snow ADF deployment source"
-git -C snow-adf-private push -u origin feature/enroll-snow-adf
+git -C snow-adf-private push -u origin main
+git -C snow-adf-private rev-parse HEAD
 ```
 
-In **Repos → Pull requests**, open a pull request into `main`, obtain the repository's required approvals and complete it. Switch the local clone to `main` and pull the merged result before running setup.
+For a populated destination, start a feature branch from its existing `main`. Extract the reviewed public snapshot into a separate directory. The first `rsync` previews additions and differences. The second copies only missing files. The final preview identifies files that need manual reconciliation, including existing ignore rules.
 
 ```bash
-git -C snow-adf-private switch main
-git -C snow-adf-private pull --ff-only origin main
-cd snow-adf-private
+PRIVATE_REPO_URL='<existing private Azure Repos HTTPS clone URL>'
+git clone --branch main "$PRIVATE_REPO_URL" snow-adf-private-existing
+git -C snow-adf-private-existing switch -c import-snow-adf
+snapshot=$(mktemp -d)
+mkdir "$snapshot/public"
+git -C snow-adf-public archive --format=tar --output="$snapshot/source.tar" HEAD
+tar -xf "$snapshot/source.tar" -C "$snapshot/public"
+rsync -rcni "$snapshot/public/" snow-adf-private-existing/
+rsync -a --ignore-existing "$snapshot/public/" snow-adf-private-existing/
+rsync -rcni "$snapshot/public/" snow-adf-private-existing/
 ```
+
+Reconcile differences with the owners and preserve unrelated project files and the product’s settings ignore rules. Complete the private repository’s normal pull request process. Pin the resulting **private main commit** in the [installation settings](../reference/settings.md).
 
 ## Select and inspect a dedicated folder
 
-From the reviewed private checkout, run the definitions-only wizard. Replace the organization and project, and set `repo` to the Azure Repos repository name.
+For a complete installation, `uv run scripts/setup.py configure` prompts for the folder and `uv run scripts/setup.py prepare` previews enrollment. `prepare --mode apply` registers the definitions and prepares the private service connection. [Run the administrator bootstrap](administrator-bootstrap.md)
+
+To register only the YAML files, use the following command from the reviewed checkout. The DevOps administrator needs Azure CLI authenticated for the private project. Folder-only registration uses the base CLI and Python’s standard library.
 
 ```bash
 org='https://dev.azure.com/<organization>'
 project='<private project>'
 repo='snow-adf'
-uv run scripts/setup.py --organization "$org" --project "$project" \
+python3 scripts/register.py --organization "$org" --project "$project" \
   --repository "$repo" --definitions-only
 ```
 
-At **Azure Pipelines GUI folder**, press Enter to use `\Snow ADF`, or enter a nested path such as `\Engineering\Snow ADF`. The wizard prints the absolute folder path and a link to the GUI. It looks up the repository ID, enumerates pipeline definitions, and checks for nested folders, including empty ones.
-
-| What the wizard finds | What happens when you approve |
-| --- | --- |
-| Missing folder | Creates the missing folder segments, reads the folder back and verifies it is empty. |
-| Existing, empty folder | Announces **I will now create 3 Azure DevOps pipelines**, lists the names, YAML files and commands, then registers them. |
-| Exactly the three expected definitions | Offers to verify their IDs, folder, repository and YAML. The creation count is zero. |
-| Anything else | Stops and lists what already exists. Select a new dedicated folder or inspect the existing definitions with their owner. |
-
-Each definition has one source file and a different first use.
-
-| Name in the GUI | File in the private repository | First use |
-| --- | --- | --- |
-| `snow-adf-bootstrap` | `/.ado/bootstrap.yml` | Read-only preview of the installation. |
-| `snow-adf-deploy` | `/.ado/deploy.yml` | Verify the release identity, then review the DCM plan. |
-| `snow-adf-smoke` | `/.ado/smoke.yml` | Check an authorized run ID or explicitly start a pipeline. |
-
-After each creation, expect the definition ID, absolute folder, repository and source filename in the transcript. In **Pipelines → All**, open the chosen folder and compare all three. New definitions start with no runs. In definitions-only mode, the wizard finishes here.
+Enter a folder when prompted, for example `\Example Team\Snow ADF`. The script reads the folder and its descendants. If a folder is missing, it asks before creating the path, then reads it back. For an empty folder it announces **two** definitions and displays their repository and YAML paths. It asks before each creation, suppresses the first run, and verifies the IDs and bindings. An occupied folder with unrelated definitions or subfolders stops enrollment.
 
 ## Check an existing enrollment without changing access
 
-Set `folder` to the path you selected. This command checks the exact three definitions, including the immutable repository ID and case-sensitive YAML paths. It completes with no changes to cloud permissions or DevOps resources.
-
 ```bash
-folder='\Snow ADF'
-uv run scripts/register.py --organization "$org" --project "$project" \
+folder='\Example Team\Snow ADF'
+python3 scripts/register.py --organization "$org" --project "$project" \
   --repository "$repo" --folder "$folder" --definitions-only --verify-existing
 ```
 
-For each definition, you can also read a single ID from its GUI URL or the enrollment output and inspect its binding. The Azure CLI examples use the `azure-devops` extension. [Azure DevOps CLI setup](https://learn.microsoft.com/en-us/azure/devops/cli/?view=azure-devops)
+For an interrupted `prepare`, inspect the saved definition ID, revision, repository, branch, YAML path and run history. The installer can resume a matching, unused first deployment definition when the operator supplies `prepare --mode apply --resume-deploy-id "$DEPLOY_ID"`. If another team changed the folder, reconcile its contents with that team before continuing.
+
+## Register the same two YAMLs with Azure CLI
+
+These are the native commands for a manual enrollment. Install the `azure-devops` extension if needed. List folders first. If your chosen folder is missing, create it, then open it in **Pipelines → All** and verify that it has zero definitions and zero child folders. The definition listing below is an additional check. [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest) · [Folder commands](https://learn.microsoft.com/en-us/cli/azure/pipelines/folder?view=azure-cli-latest)
+
+```bash
+az extension show --name azure-devops
+```
+
+When the extension is missing, install it on the workstation.
 
 ```bash
 az extension add --name azure-devops
-az pipelines show --organization "$org" --project "$project" --id '<definition ID>' \
-  --query '{id:id,name:name,folder:path,repository:repository.name,yaml:process.yamlFilename}' -o yaml
 ```
 
-## Review the manual Azure CLI equivalent
-
-The wizard uses the Azure DevOps Create Pipeline API, checks the folder before each write and reads back each new definition. It also prints the following CLI equivalents with your choices filled in. Use the manual commands only when you are doing enrollment by hand and have verified that the destination folder is empty. If you already used the wizard, use the verification command above.
-
-**Read.** In **Pipelines → All**, open the selected folder and check that it contains zero definitions and zero child folders. You can also list the folder paths in the CLI. [Azure Pipelines folder commands](https://learn.microsoft.com/en-us/cli/azure/pipelines/folder?view=azure-cli-latest)
+Read the list of folders in the selected project.
 
 ```bash
-az pipelines folder list --organization "$org" --project "$project" \
-  --query '[].path' -o tsv
+az pipelines folder list --organization "$org" --project "$project" --query '[].path' -o tsv
 ```
 
-**Change.** If the folder is missing, create it, refresh **Pipelines → All**, then verify it is empty.
+If that read succeeded and the selected folder is missing, create the approved path.
 
 ```bash
 az pipelines folder create --organization "$org" --project "$project" --path "$folder"
 ```
 
-In Bash, set the shared options and run each creation once. The existing private repository supplies the YAML and `--skip-first-run true` keeps registration separate from execution. [Azure CLI pipeline creation](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-create)
+Inspect the folder again and list its definitions before adding either pipeline.
 
 ```bash
-common=(--organization "$org" --project "$project" --folder-path "$folder"
-        --repository "$repo" --repository-type tfsgit
-        --branch refs/heads/main --skip-first-run true)
-
-az pipelines create "${common[@]}" --name snow-adf-bootstrap --yaml-path /.ado/bootstrap.yml
-az pipelines create "${common[@]}" --name snow-adf-deploy --yaml-path /.ado/deploy.yml
-az pipelines create "${common[@]}" --name snow-adf-smoke --yaml-path /.ado/smoke.yml
+az pipelines folder list --organization "$org" --project "$project" --query '[].path' -o tsv
+az pipelines list --organization "$org" --project "$project" --folder-path "$folder" -o table
 ```
 
-If a create command loses its response, inspect the folder and the returned definition IDs before taking further action. A partial set or a definition from another repository needs review. When all three are present, run the exact enrollment verification above.
-
-## Authorize these definitions for deployment
-
-To turn a definitions-only enrollment into an installation, start the full wizard using the same folder and repository. It prompts for the eight installation values and previews the named identities before asking for approval to save the private file and configure the project. Its default file is `~/.config/snow-adf/installation.yml`.
+For an empty folder, the next two commands add one GUI entry each. Use Bash on macOS or Linux and save the returned IDs. Set the shared arguments and register the deployment pipeline first.
 
 ```bash
-uv run scripts/setup.py --organization "$org" --project "$project" \
-  --repository "$repo" --folder "$folder"
+args=(--organization "$org" --project "$project" --repository "$repo" --repository-type tfsgit
+      --branch refs/heads/main --folder-path "$folder" --skip-first-run true)
+
+DEPLOY_ID=$(az pipelines create "${args[@]}" --name snow-adf-deploy \
+  --yaml-path /.ado/deploy.yml --query id -o tsv)
 ```
 
-After approving registration, check **Pipelines → Library → snow-adf → Pipeline permissions**. The allowed list contains exactly the three verified IDs. Check **Project settings → Agent pools → snow-adf-bootstrap → Pipeline permissions**. Only `snow-adf-bootstrap` can use the administrative pool. The protected queue admits `refs/heads/main`. Configure required reviewers and push restrictions separately in the private repository's branch policies.
+Confirm the deployment entry appeared in the intended folder and you have its ID. Then register the smoke pipeline.
 
-After a successful bootstrap apply, open **Project settings → Service connections → sc-snow-adf-deploy → Pipeline permissions**. The allowed definitions are `snow-adf-deploy` and `snow-adf-smoke`. Keep access to these resources restricted to their allowed IDs. The wizard reports an existing all-pipelines or unexpected extra grant so its administrator can review it. [Continue with the administrative agent and first release](../tutorials/deploy-and-run.md#attach-the-administrative-agent-and-preview)
+```bash
+SMOKE_ID=$(az pipelines create "${args[@]}" --name snow-adf-smoke \
+  --yaml-path /.ado/smoke.yml --query id -o tsv)
+```
+
+Check the source and folder for both IDs.
+
+```bash
+for id in "$DEPLOY_ID" "$SMOKE_ID"; do
+  az pipelines show --organization "$org" --project "$project" --id "$id" \
+    --query '{id:id,folder:path,repository:repository.name,branch:repository.defaultBranch,yaml:process.yamlFilename}'
+done
+```
+
+The two definitions now appear in the GUI. Complete `prepare` and `finalize` through the [administrator bootstrap](administrator-bootstrap.md) to enable federated access.
+
+## Migrate the earlier agent-based bootstrap
+
+Use this section only if your folder contains the original `snow-adf-bootstrap`, `snow-adf-deploy` and `snow-adf-smoke` definitions. The migration keeps the deploy and smoke IDs and their histories. It disables the old bootstrap and moves it to a separate archive folder.
+
+1. Make the old administrative agent unavailable to accept work. Inventory the legacy definition, its pending jobs and the projects sharing its organization-wide pool. Keep the agent unavailable throughout the cutover.
+2. Pin the private `main` revision in your settings and run `resources --mode verify`. Record the original bootstrap definition ID from the GUI. Choose a separate, empty archive folder outside the product folder.
+3. If this installation published documentation through the old bootstrap, qualify the [separate publisher](publish-docs.md) on the same private commit. Record its successful run, definition ID and pool. For an installation that never used the publisher, use `--publisher-unused` instead of the three publisher options. The script checks the previous run history.
+
+```bash
+migration=(--legacy-id "$LEGACY_ID" --archive-folder '\Example Team\Snow ADF Archive'
+           --publisher-definition-id "$DOCS_ID" --publisher-run-id "$DOCS_RUN"
+           --publisher-pool snow-adf-docs)
+uv run scripts/setup.py migrate "${migration[@]}"
+uv run scripts/setup.py migrate "${migration[@]}" --agent-fenced --mode apply
+uv run scripts/setup.py migrate "${migration[@]}" --mode verify
+```
+
+If Azure omits an enabled-state flag, use the [Branch control check](administrator-bootstrap.md#authorize-deployment) for the exact resource. Before each migration write, review the displayed command. The script disables new admissions to the old definition, checks for admitted jobs, removes its project-scoped queue and Library access, and archives its history. If a job is still pending, coordinate completion or cancellation with its owner and rerun. Finish with `prepare`, both identity verifications and `finalize` against the retained release pair. The owner of a retired administrative machine can then remove its agent and local credentials.

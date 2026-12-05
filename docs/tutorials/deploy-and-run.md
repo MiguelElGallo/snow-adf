@@ -1,148 +1,75 @@
 # Deploy and verify the Snowflake procedures
 
-Install two Python procedures in Snowflake and use one to look up an existing Azure Data Factory run. You will create three Azure DevOps pipeline definitions, review the access they need, and deploy with Snowflake Database Change Management (DCM). The factory and its named pipeline must already exist in Azure.
+Deploy two public Python stored procedures to Snowflake, then use them to start and check a pipeline in an existing classic Azure Data Factory (ADF). Azure DevOps deploys the procedures with Snowflake Database Change Management (DCM). Your application calls them using its usual Snowflake login.
 
-## Gather your starting values
+## Gather the installation details
 
-| Where | What you need |
+| Service | What you need |
 | --- | --- |
-| Azure DevOps | A private project and Azure Repos Git repository, permission to enroll pipelines and their protected resources, and access to a Microsoft-hosted or ordinary Linux release agent. |
-| Azure | The subscription, resource group and name of a classic Data Factory in Azure public cloud. In **Data Factory Studio → Monitor → Pipeline runs**, select a recent run with status `Succeeded` or `Failed`. Keep its pipeline name, run ID and status. |
-| Snowflake | An account that supports external network access, an existing warehouse, and the name for the installation database. This tutorial uses the model's database name `SNOW_ADF`. |
-| Operator workstation | Git, Azure CLI, Python 3.11 or later, and `uv`. Sign in to Azure DevOps with a Git credential helper authorized for the private repository. |
-| Administrative agent | A Linux machine you control, Python 3.11 or later, Azure CLI and Snowflake CLI. Its agent OS user needs the Azure, Entra, DevOps and Snowflake bootstrap access. [Administrator permissions](../how-to/identity-access.md) · [Install uv](https://docs.astral.sh/uv/getting-started/installation/) |
+| Azure | An existing classic Data Factory in Azure public cloud. Gather its subscription ID, resource group, factory name and Microsoft Entra tenant ID. To start a run, choose a published pipeline and ask its owner which parameters it accepts. |
+| Azure DevOps | A private project, an Azure Repos Git repository with default branch `main`, and access to a Microsoft-hosted Ubuntu agent for the two release pipelines. An ordinary self-hosted Linux pool is also an option. |
+| Snowflake | A paid account with external network access enabled, an existing warehouse, and the name to use for the installation database. The examples use the default `SNOW_ADF`. |
 
-## Put the reviewed source on private `main`
+Each administrator runs their setup steps on a Mac or Linux workstation using their own service login. The setup command uses `uv`, which supplies Python and its YAML dependency. The two Azure DevOps pipelines run after the administrators finish. [Install uv](https://docs.astral.sh/uv/getting-started/installation/) · [Permissions by administrator](../how-to/identity-access.md)
 
-In the private project, open **Repos → Files → Clone** and copy the HTTPS URL. The commands below import into an empty repository. If the private repository already has other files, import the product on a branch and merge it through a pull request. If the reviewed product is already on private `main`, open that checkout and go straight to the setup wizard. [Import into a populated repository](../how-to/enroll-pipelines.md#add-the-product-to-a-populated-private-repository)
+## Put the source on private `main`
 
-From an empty working directory, replace the URL below. The public source checkout uses SHA-256 Git object IDs and Azure Repos uses SHA-1. Exporting one reviewed commit transfers the files, including `.ado/`, across the two formats. The private repository will have its own commit ID. [Git archive](https://git-scm.com/docs/git-archive)
+Place the reviewed source, including `.ado/deploy.yml` and `.ado/smoke.yml`, at the root of your private Azure Repos repository. For an empty destination, the enrollment guide shows how to export the public checkout into private `main`. For a populated repository, import the files on a feature branch and merge them with the existing project. If the source is already on private `main`, continue from a local checkout of that revision. [Import into your private repository](../how-to/enroll-pipelines.md#put-the-product-on-private-main)
 
-```bash
-PRIVATE_REPO_URL='<private Azure Repos HTTPS clone URL>'
-git clone --branch main https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
-GIT_DEFAULT_HASH=sha1 git clone "$PRIVATE_REPO_URL" snow-adf-private
-git -C snow-adf-public log -1 --oneline
-git -C snow-adf-private rev-parse --show-object-format
-git -C snow-adf-private ls-remote origin
-```
+## Configure the installation
 
-Expect `sha1` and an empty reference listing from the last two commands. If the destination lists any refs, use the populated-repository instructions above. For an empty destination, review the public commit, then copy and inspect the snapshot.
+From the reviewed **private** checkout, compare the local commit with the remote `main` value. The two IDs should match. The installer asks for the complete 40-character private Azure Repos ID.
 
 ```bash
-(
-  set -euo pipefail
-  refs=$(git -C snow-adf-private ls-remote origin)
-  test -z "$refs"
-  git -C snow-adf-private symbolic-ref HEAD refs/heads/main
-  git -C snow-adf-public archive --format=tar HEAD | tar -xf - -C snow-adf-private
-  git -C snow-adf-private add -- .
-  git -C snow-adf-private diff --cached --stat
-)
+git rev-parse HEAD
+git ls-remote origin refs/heads/main
+uv run scripts/setup.py configure
 ```
 
-Check that the staged files include `.ado/bootstrap.yml`, `.ado/deploy.yml`, `.ado/smoke.yml` and the installation model. Commit and push that snapshot.
+Enter the factory and Snowflake settings, distinct names for the release and runtime identities, and the tenant and private Azure DevOps coordinates. Choose a dedicated Pipelines folder. Confirm saving the settings file and share it with the participating administrators through your private transfer channel. [Settings and file locations](../reference/settings.md)
 
-```bash
-cd snow-adf-private
-git commit -m "Import reviewed Snow ADF source"
-git push -u origin main
-```
+Follow the administrator guide together. Each person previews their step, applies missing changes or verifies existing resources, then passes the resulting identifiers to the named recipient. The Azure DevOps administrator finishes with `finalize`. In **Pipelines → All**, your chosen folder should now contain `snow-adf-deploy` and `snow-adf-smoke`. [Run the administrator steps](../how-to/administrator-bootstrap.md) · [Check the enrollment](../how-to/enroll-pipelines.md)
 
-In **Repos → Branches**, verify that `main` is the default branch. Configure who can push and which pull-request reviews your organization requires. The deployment checks allow the `refs/heads/main` reference. Repository policies control who can change it. [Azure Repos branch policies](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)
+## Deploy the procedures
 
-## Run the setup wizard
+Open **Pipelines → your folder → snow-adf-deploy → Run pipeline**. Select `main` and leave `agentPool` at `hosted` for Microsoft-hosted Ubuntu. Submit these three runs in order. Check that each uses the private commit you reviewed. If `main` advances, review the plan for the new commit before deploying it.
 
-On your workstation, select the Azure tenant and subscription that own the factory. Start the wizard from the private checkout.
-
-```bash
-az login --tenant '<tenant ID>'
-az account set --subscription '<subscription ID>'
-az account show --query '{subscription:id,tenant:tenantId}' -o table
-uv run scripts/setup.py
-```
-
-1. Enter the Azure DevOps organization URL and private project. The default repository name is `snow-adf`. If yours differs, start the wizard with `--repository '<private repo name>'`.
-2. Select a GUI folder such as `\Snow ADF`. The wizard inventories its pipelines and subfolders. On a new installation, expect an empty folder or a proposal to create one. It verifies emptiness before creating the three definitions. [Folder enrollment and CLI equivalents](../how-to/enroll-pipelines.md)
-3. Enter the subscription, resource group, factory, Snowflake account, database, warehouse and the two managed identity names. The wizard shows the existing Azure objects and the proposed changes. Approve saving these eight settings to `~/.config/snow-adf/installation.yml`. It can also reuse an existing private `settings.json`. [Model, private file and variables](../reference/settings.md)
-4. Approve registration. In **Pipelines → All**, open the chosen folder. You should see `snow-adf-bootstrap`, `snow-adf-deploy` and `snow-adf-smoke`. In **Pipelines → Library**, the private `snow-adf` group now holds the installation values. All three YAML definitions load that group through `.ado/variables/runtime.yml`.
-
-## Attach the administrative agent and preview
-
-At the wizard's preview prompt, leave the terminal open. From **Organization settings → Agent pools → snow-adf-bootstrap → Agents → New agent**, download the Linux agent for the administrative machine. Extract it to a directory owned by the account that will run it. [Microsoft's Linux agent instructions](https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/linux-agent?view=azure-devops)
-
-In another terminal on that machine, as the agent OS user, select the target tenant and subscription. Choose a noninteractive Snowflake CLI connection whose current role is `ACCOUNTADMIN`. Set the connection name in the environment that starts the agent. Its credentials stay on the administrative host.
-
-```bash
-az login --tenant '<tenant ID>' --use-device-code
-az account set --subscription '<subscription ID>'
-export SNOW_ADF_ADMIN_CONNECTION='<administrative Snowflake CLI connection name>'
-snow sql --connection "$SNOW_ADF_ADMIN_CONNECTION" \
-  -q 'SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME(), CURRENT_ROLE();'
-```
-
-Confirm the Snowflake account and role in the result. From the extracted agent directory, register with the private organization and select the dedicated pool. Complete the interactive registration using your organization's permitted method.
-
-```bash
-./config.sh --url 'https://dev.azure.com/<organization>' --pool snow-adf-bootstrap
-./run.sh
-```
-
-Wait for the agent to appear **Online** in the pool. Return to the wizard, approve the read-only preview, and recheck when prompted. The wizard prints a run link. Open **Jobs → Bootstrap**, review its read-only inventory and proposed commands, and confirm the run succeeded. Then choose `complete` and approve applying the changes. Both jobs use the same reviewed private commit. The completed bootstrap establishes the two managed identities and trusts, factory-scoped access, release service connection, Snowflake roles, DCM project and external access integration. [Identity and access details](../how-to/identity-access.md)
-
-After both administrative runs finish, stop the foreground agent with Ctrl+C. For an agent registered only for this setup, run `./config.sh remove` from its directory to retire its registration. Subsequent releases use the ordinary Linux pool.
-
-## Verify, plan and deploy
-
-Open **Pipelines → All → your folder → snow-adf-deploy → Run pipeline**. Select branch `main` and keep `agentPool=hosted` if you use Microsoft-hosted Ubuntu. Submit the following runs in order, waiting for each to finish.
-
-| `mode` | What to check in the job log |
+| `mode` | What you should see |
 | --- | --- |
-| `verify` | The federated release identity reaches the intended Snowflake account and validates the DCM project owner. |
-| `plan` | Review the proposed procedure and role-grant changes. Confirm the database and procedure signatures match the installation. |
-| `deploy` | DCM applies the checked plan, checks the private worker's ownership and reports **Verified zero DCM drift**. |
+| `verify` | The release identity signs in to the expected Snowflake account and verifies ownership of the registered DCM project. |
+| `plan` | DCM lists the changes to the procedures and caller grants. On an up-to-date installation it can report no changes. |
+| `deploy` | The job computes a plan for its checkout, applies any changes, and verifies the private worker's grants. Look for `Verified zero DCM drift.` |
 
-## Check a run as a production caller
+## Start a pipeline and check its status
 
-Give the application team the database, warehouse, factory coordinates, and the caller role name. Have the Snowflake access administrator apply the following grant through your normal Azure DevOps access-management pipeline. Replace `<APPLICATION_ROLE>` with the existing Snowflake role assigned to the intended callers. When the installation database has a different name, use its `<DATABASE>_CALLER` role.
+A Snowflake role administrator grants the installation's `<DATABASE>_CALLER` role to your application role, or directly to your user. In a worksheet, select the granted role and the configured warehouse. Replace the example role, database and values in angle brackets. If you have an existing run you prefer to read, copy its ID from **Data Factory Studio → Monitor → Pipeline runs** and go straight to the status call. [Grant the caller role](../reference/procedures.md#give-an-existing-role-permission-to-call-the-api)
 
 ```sql
-GRANT ROLE SNOW_ADF_CALLER TO ROLE <APPLICATION_ROLE>;
-```
-
-In a Snowflake worksheet signed in as an application user who holds that role, substitute your values and read the run you saved in Data Factory Monitor.
-
-```sql
-USE ROLE <APPLICATION_ROLE>;
+USE ROLE ANALYTICS_OPERATOR;
 USE SECONDARY ROLES NONE;
-USE WAREHOUSE <EXISTING_WAREHOUSE>;
+SET wh = '<configured warehouse>';
+USE WAREHOUSE IDENTIFIER($wh);
+USE SCHEMA SNOW_ADF.API;
+SET (sub_id, rg, factory) = ('<subscription UUID>', '<resource group>', '<factory name>');
+```
 
-CALL SNOW_ADF.API.GET_PIPELINE_RUN(
-  '<subscription ID>', '<resource group>', '<factory name>', '<known run ID>'
+For a new run, choose a pipeline you are authorized to start. The first four arguments identify the Azure destination and pipeline. The last argument is a Snowflake `OBJECT` containing **only the ADF pipeline's parameters**. This example assumes the pipeline accepts an array called `filenames`. Use one or more files, or use `OBJECT_CONSTRUCT()` for a pipeline with no parameters.
+
+```sql
+SET pipeline_name = '<published pipeline name>';
+CALL TRIGGER_PIPELINE(
+  $sub_id, $rg, $factory, $pipeline_name,
+  PARSE_JSON('{"filenames":["incoming/orders.csv","incoming/returns.csv"]}')::OBJECT
 );
 ```
 
-Check that `runId`, `pipelineName` and `status` match Monitor. The caller role includes use of the warehouse, database, schema and the two public procedures. The runtime identity's Azure permission covers pipelines in the selected factory. [Procedure signatures and return values](../reference/procedures.md)
+Run the call once. ADF returns an object containing `runId` when it accepts the request. Copy that UUID, then check the run in the same worksheet.
 
-### Verify the same run in Azure Pipelines
-
-Open **Pipelines → your folder → snow-adf-smoke → Run pipeline** on `main`. Set these four inputs for the completed run you already inspected.
-
-| Input | Value |
-| --- | --- |
-| `pipelineName` | Exact published pipeline name from Monitor. |
-| `runId` | Existing ADF run UUID from Monitor. |
-| `parametersJson` | Leave the default `none`. |
-| `expectedStatus` | Observed terminal status, either `Succeeded` or `Failed`. |
-
-Queue the smoke job. It calls only `GET_PIPELINE_RUN` and verifies the returned pipeline, UUID and terminal status. A green Azure DevOps job confirms the existing-run lookup, including when you expected an ADF failure. This completes the installation check.
-
-## Optional exercise — start one authorized test run
-
-Choose a pipeline you are authorized to run, with safe test inputs. Open **snow-adf-smoke → Run pipeline**, select `main`, enter its exact `pipelineName`, leave `runId=none`, and select the terminal `expectedStatus`. In `parametersJson`, enter a JSON object matching the pipeline's declared parameters. For example, a pipeline with an array parameter called `filenames` can accept the following object.
-
-```json
-{"filenames": ["incoming/orders.csv", "incoming/returns.csv"]}
+```sql
+SET run_id = '<ADF run UUID>';
+CALL GET_PIPELINE_RUN($sub_id, $rg, $factory, $run_id);
 ```
 
-Queue once. The log shows the accepted run ID and its terminal status. Compare that same ID in Data Factory Monitor. If the start returns no confirmed run ID, inspect Monitor before starting again. [Trace the identity behind a status lookup](snowflake-wif.md)
+The result contains `runId`, `pipelineName`, `status`, `runStart` and `runEnd`. Repeat the status call to see progress. An active run can have a null `runEnd`. A `Failed` result means the lookup worked and ADF recorded a pipeline failure. If a start returns no run ID, locate the request in Monitor before submitting it again. [Resolve an uncertain start](../how-to/troubleshoot.md#recover-a-run-id-after-an-uncertain-start)
+
+To verify the same completed run through Azure DevOps, queue `snow-adf-smoke` on `main`. Set `pipelineName` and `runId` to the observed values, leave `parametersJson` at `none`, and choose the matching `expectedStatus` of `Succeeded` or `Failed`. The job reads the existing run and compares its outcome. [Follow the credentials used for this call](snowflake-wif.md)
