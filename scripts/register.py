@@ -5,16 +5,24 @@ import json
 from pathlib import Path
 from urllib.parse import quote
 
-from ado import BOOTSTRAP_POOL, GROUP, DevOps
-
-INPUTS = {
-    "ADF_SUBSCRIPTION_ID",
-    "ADF_RESOURCE_GROUP",
-    "ADF_FACTORY_NAME",
-    "SNOWFLAKE_ACCOUNT",
-    "SNOWFLAKE_DATABASE",
-    "SNOWFLAKE_WAREHOUSE",
-}
+if __package__:
+    from .ado import (
+        BOOTSTRAP_POOL,
+        GROUP,
+        GROUP_SETTINGS,
+        IDENTITY_NAMES,
+        TARGET_SETTINGS,
+        DevOps,
+    )
+else:
+    from ado import (
+        BOOTSTRAP_POOL,
+        GROUP,
+        GROUP_SETTINGS,
+        IDENTITY_NAMES,
+        TARGET_SETTINGS,
+        DevOps,
+    )
 
 
 def bootstrap_queue(ado: DevOps) -> int:
@@ -47,10 +55,15 @@ def bootstrap_queue(ado: DevOps) -> int:
 
 
 def register(ado: DevOps, repo_name: str, settings: dict) -> None:
-    if set(settings) != INPUTS or any(
-        not isinstance(v, str) or not v.strip() for v in settings.values()
+    if (
+        not TARGET_SETTINGS.issubset(settings)
+        or set(settings) - (TARGET_SETTINGS | IDENTITY_NAMES.keys())
+        or any(not isinstance(v, str) or not v.strip() for v in settings.values())
     ):
-        raise ValueError("Use all six non-secret values in settings.example.json")
+        raise ValueError(
+            "Use the target settings and optional identity names in settings.example.json"
+        )
+    settings = {**IDENTITY_NAMES, **settings}
     project = ado.request("projects/" + quote(ado.project, safe=""), org=True)
     repo = ado.request("git/repositories/" + quote(repo_name, safe=""))
     if project["visibility"] != "private":
@@ -66,11 +79,13 @@ def register(ado: DevOps, repo_name: str, settings: dict) -> None:
     if groups:
         group = groups[0]
         if any(
-            group["variables"].get(k, {}).get("value") != v for k, v in settings.items()
+            group["variables"].get(k, {}).get("value") != settings[k]
+            for k in TARGET_SETTINGS
         ):
             raise ValueError(
                 "The existing snow-adf group targets a different environment. Review it before changing the binding."
             )
+        ado.save_group_values(group, settings, GROUP_SETTINGS)
     else:
         group = ado.request(
             "distributedtask/variablegroups",

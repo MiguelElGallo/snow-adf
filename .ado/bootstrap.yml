@@ -4,9 +4,9 @@ pr: none
 parameters:
   - name: phase
     type: string
-    displayName: Configure identities only or include external access
-    default: complete
-    values: [foundation, complete]
+    displayName: Preview permissions or apply the selected bootstrap steps
+    default: preview
+    values: [preview, foundation, complete]
 
 variables:
   - group: snow-adf

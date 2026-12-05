@@ -1,5 +1,12 @@
 import argparse
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts import azure_setup
@@ -42,6 +49,11 @@ class AzureSetupTests(unittest.TestCase):
         name = "id-snow-adf-runtime"
         identity = {
             "name": name,
+            "id": GROUP
+            + "/providers/Microsoft.ManagedIdentity/userAssignedIdentities/"
+            + name,
+            "clientId": "client",
+            "principalId": "principal",
             "tags": {
                 "snow-adf-installation": azure_setup.installation(FACTORY),
                 "snow-adf-identity": "runtime",
@@ -75,3 +87,99 @@ class AzureSetupTests(unittest.TestCase):
         identity = {"name": "id-snow-adf-runtime", "tags": {}}
         with self.assertRaisesRegex(ValueError, "another installation"):
             azure_setup.require_ownership(identity, FACTORY, "runtime")
+
+    def test_preview_missing_factory_identities_and_provider_only_reads(self):
+        subscription = GROUP.split("/")[2]
+        account = {
+            "id": subscription,
+            "name": "example",
+            "tenantId": "tenant",
+            "state": "Enabled",
+        }
+        reads = [account, True, [], "NotRegistered", [], []]
+        output = io.StringIO()
+        env = {
+            "ADF_SUBSCRIPTION_ID": subscription,
+            "ADF_RESOURCE_GROUP": "sample",
+            "ADF_FACTORY_NAME": "sample",
+        }
+        with (
+            patch.dict(os.environ, env),
+            patch.object(sys, "argv", ["azure_setup.py", "preview"]),
+            patch.object(azure_setup, "az", side_effect=reads) as cli,
+            contextlib.redirect_stdout(output),
+        ):
+            azure_setup.main()
+        self.assertEqual(cli.call_count, len(reads))
+        self.assertTrue(
+            all(
+                call.kwargs["purpose"] and not call.kwargs.get("write")
+                for call in cli.call_args_list
+            )
+        )
+        for expected in (
+            "Factory sample is missing",
+            "NotRegistered",
+            "id-snow-adf-ci is missing",
+            "id-snow-adf-runtime is missing",
+            "Read-only Azure preview complete",
+        ):
+            self.assertIn(expected, output.getvalue())
+
+    def test_every_real_azure_command_announces_its_exact_arguments_before_execution(
+        self,
+    ):
+        events = []
+        with (
+            patch.dict(os.environ, {"ADF_SUBSCRIPTION_ID": GROUP.split("/")[2]}),
+            patch.object(
+                azure_setup,
+                "announce",
+                side_effect=lambda *a, **kw: events.append(("announce", a, kw)),
+            ),
+            patch.object(
+                azure_setup.subprocess,
+                "run",
+                side_effect=lambda command, **kw: (
+                    events.append(("execute", command))
+                    or argparse.Namespace(returncode=0, stdout="{}")
+                ),
+            ),
+        ):
+            azure_setup.az(
+                "identity",
+                "show",
+                "-n",
+                "name",
+                purpose="Look up the existing identity.",
+            )
+        self.assertEqual(events[0][0], "announce")
+        self.assertEqual(events[1][0], "execute")
+        self.assertEqual(events[0][1][0], events[1][1])
+        self.assertFalse(events[0][2]["write"])
+
+    def test_preview_outputs_an_empty_object_for_a_missing_resource_group(self):
+        subscription = GROUP.split("/")[2]
+        account = {
+            "id": subscription,
+            "name": "example",
+            "tenantId": "tenant",
+            "state": "Enabled",
+        }
+        env = {
+            "ADF_SUBSCRIPTION_ID": subscription,
+            "ADF_RESOURCE_GROUP": "sample",
+            "ADF_FACTORY_NAME": "sample",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observed.json"
+            with (
+                patch.dict(os.environ, env),
+                patch.object(
+                    sys, "argv", ["azure_setup.py", "preview", "--output", str(path)]
+                ),
+                patch.object(azure_setup, "az", side_effect=[account, False]),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                azure_setup.main()
+            self.assertEqual(json.loads(path.read_text()), {})

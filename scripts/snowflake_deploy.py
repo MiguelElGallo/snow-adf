@@ -4,17 +4,24 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from textwrap import dedent
 from uuid import UUID
 
 SOURCE = Path(__file__).resolve().parents[1] / "snowflake"
 PUBLIC_SIGNATURES = {
     "TRIGGER_PIPELINE(VARCHAR,VARCHAR,VARCHAR,VARCHAR,OBJECT)",
     "GET_PIPELINE_RUN(VARCHAR,VARCHAR,VARCHAR,VARCHAR)",
+}
+PURPOSES = {
+    "foundation": "Create or verify the release identity, role grants and DCM project.",
+    "identity": "Create or verify the stable Snowflake identity used for the Entra exchange.",
+    "egress": "Bind outbound access to the two Azure HTTPS hosts and grant access to the procedure owner.",
 }
 
 
@@ -67,6 +74,16 @@ def execute(command, *, sql=None, cwd=None, env=None):
                 "The foundation and outbound identity can be retained. Use a paid account "
                 "with external access and rerun egress before deploying the procedures."
             )
+        # Identity providers may include an assertion in a diagnostic. The
+        # administrative log only needs the error text and provider query ID.
+        diagnostic = re.sub(
+            r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b",
+            "[redacted JWT]",
+            diagnostic,
+        )
+        diagnostic = re.sub(
+            r"(?i)\bBearer\s+[^\s,;\"]+", "Bearer [redacted]", diagnostic
+        )
         raise RuntimeError(diagnostic or f"Snowflake CLI exited {result.returncode}.")
     return result.stdout
 
@@ -100,7 +117,12 @@ def cli(config, admin):
     return command, connection
 
 
-def query(config, sql, *, admin):
+def announce(action, purpose, content):
+    print(f"[{action}] {purpose}\n{dedent(content).strip()}", flush=True)
+
+
+def query(config, sql, *, admin, purpose, action="READ ONLY"):
+    announce(action, purpose, sql)
     command, connection = cli(config, admin)
     raw = execute(
         [
@@ -123,9 +145,11 @@ def verify(config, *, admin):
         config,
         """
         SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME() AS ACCOUNT_NAME,
-               CURRENT_USER() AS USER_NAME, CURRENT_ROLE() AS ROLE_NAME
+               CURRENT_USER() AS USER_NAME, CURRENT_ROLE() AS ROLE_NAME,
+               CURRENT_WAREHOUSE() AS SESSION_WAREHOUSE
     """,
         admin=admin,
+        purpose="Check the active Snowflake account, user, role and session warehouse.",
     )
     actual = rows[0]
     wanted_role = "ACCOUNTADMIN" if admin else config["owner"]
@@ -146,12 +170,13 @@ def verify(config, *, admin):
               ->> SELECT "owner" AS OWNER FROM $1 WHERE "name" = 'ADF_PROJECT'
         """,
             admin=False,
+            purpose="Verify the WIF release role owns the registered DCM project.",
         )
         if rows != [{"OWNER": config["owner"]}]:
             raise ValueError(
                 "The release role does not own the registered DCM project."
             )
-    print(json.dumps(actual), flush=True)
+    print(f"Verified Snowflake session {json.dumps(actual)}", flush=True)
 
 
 def bootstrap_sql(command, values):
@@ -161,15 +186,219 @@ def bootstrap_sql(command, values):
     return re.sub(r"\{\{ ([a-z_]+) \}\}", lambda match: values[match[1]], template)
 
 
+def inbound(config, *, preview=False):
+    def public_id(name):
+        value = os.environ.get(name, "").strip()
+        if preview and (not value or value.startswith("$(")):
+            return f"<unresolved {name}>"
+        return str(UUID(setting(name)))
+
+    return {
+        **config,
+        "issuer": f"https://login.microsoftonline.com/{public_id('AZURE_TENANT_ID')}/v2.0",
+        "principal": public_id("CI_PRINCIPAL_ID"),
+    }
+
+
+def observations(config, checks):
+    """Run the labeled reads together, projecting only public configuration fields."""
+    if not checks:
+        return {}
+    sql = "\n".join(
+        f"-- {name}\n{dedent(statement).strip()};" for name, statement in checks
+    )
+    rows = query(
+        config,
+        sql,
+        admin=True,
+        purpose="Inspect the following Snowflake configuration and grants.",
+    )
+    if len(checks) == 1:
+        rows = [rows]
+    if len(rows) != len(checks):
+        raise ValueError("Snowflake returned an incomplete administrative read-back.")
+    results = {}
+    for (name, _), result in zip(checks, rows, strict=True):
+        results[name] = result
+        print(
+            f"{name} {json.dumps(result) if result else '(no matching rows)'}",
+            flush=True,
+        )
+    return results
+
+
+def role_grants(role):
+    return (
+        f"Direct grants to {role}.",
+        f"""
+        SHOW GRANTS TO ROLE {role}
+          ->> SELECT "privilege" AS PRIVILEGE, "granted_on" AS OBJECT_TYPE,
+                     "name" AS OBJECT_NAME, "grant_option" AS CAN_GRANT FROM $1
+              ORDER BY OBJECT_TYPE, OBJECT_NAME, PRIVILEGE""",
+    )
+
+
+def user_checks(user):
+    return [
+        (
+            f"Roles assigned to {user}.",
+            f'SHOW GRANTS TO USER {user} ->> SELECT "role" AS ROLE_NAME FROM $1 ORDER BY ROLE_NAME',
+        ),
+        (
+            f"Public workload identity binding for {user}.",
+            f"""
+            SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER {user}
+              ->> SELECT "name" AS METHOD, "type" AS TYPE, "status" AS STATUS,
+                         TRY_PARSE_JSON("additional_info"::VARCHAR):issuer::VARCHAR AS ISSUER,
+                         TRY_PARSE_JSON("additional_info"::VARCHAR):subject::VARCHAR AS SUBJECT FROM $1""",
+        ),
+    ]
+
+
+def egress_plan(db):
+    return f"""
+        EXECUTE DCM PLAN FROM BEGIN
+          DEFINE NETWORK RULE {db}.API.ADF_HOSTS MODE=EGRESS TYPE=HOST_PORT
+            VALUE_LIST=('login.microsoftonline.com:443','management.azure.com:443');
+          DEFINE EXTERNAL ACCESS INTEGRATION {db}_ADF_EGRESS
+            ALLOWED_NETWORK_RULES=({db}.API.ADF_HOSTS)
+            ALLOWED_AUTHENTICATION_SECRETS=({db}.API.ADF_IDENTITY) ENABLED=TRUE;
+        END;
+    """
+
+
+def named_object(kind, name, columns, scope=""):
+    # All arguments come from validated names or these fixed metadata queries.
+    return f"""SHOW {kind} LIKE '{name}' {scope}
+          ->> SELECT {columns} FROM $1 WHERE "name" = '{name}'"""
+
+
+def preview(config):
+    verify(config, admin=True)
+    db, wh, user = config["db"], config["warehouse"], config["ci_user"]
+    checks = [
+        (
+            "Setup privileges held by active roles.",
+            """
+            SHOW GRANTS ON ACCOUNT
+              ->> SELECT DISTINCT "privilege" AS PRIVILEGE, "grantee_name" AS ROLE_NAME FROM $1
+                  WHERE "granted_to" = 'ROLE' AND IS_ROLE_IN_SESSION("grantee_name")
+                  AND "privilege" IN ('CREATE DATABASE','CREATE ROLE','CREATE USER','CREATE INTEGRATION','MANAGE GRANTS')
+                  ORDER BY PRIVILEGE, ROLE_NAME""",
+        ),
+        (
+            "Configured warehouse.",
+            named_object("WAREHOUSES", wh, '"name" AS NAME, "state" AS STATE'),
+        ),
+        (
+            "Product database.",
+            named_object("DATABASES", db, '"name" AS NAME, "owner" AS OWNER'),
+        ),
+        (
+            "Product roles.",
+            f"""SHOW ROLES LIKE '{db}_%' ->> SELECT "name" AS NAME, "owner" AS OWNER FROM $1 WHERE "name" IN ('{config["owner"]}','{config["caller"]}')""",
+        ),
+        (
+            "CI service user.",
+            named_object(
+                "USERS", user, '"name" AS NAME, "type" AS TYPE, "owner" AS OWNER'
+            ),
+        ),
+        (
+            "External access integration.",
+            named_object(
+                "INTEGRATIONS",
+                f"{db}_ADF_EGRESS",
+                '"name" AS NAME, "type" AS TYPE, "enabled" AS ENABLED',
+            ),
+        ),
+    ]
+    state = observations(config, checks)
+    followup = [role_grants(row["NAME"]) for row in state["Product roles."]]
+    if state["CI service user."]:
+        followup.extend(user_checks(user))
+    if state["Product database."]:
+        followup.append(
+            (
+                "Product API schema.",
+                named_object(
+                    "SCHEMAS",
+                    "API",
+                    '"name" AS NAME, "owner" AS OWNER',
+                    f"IN DATABASE {db}",
+                ),
+            )
+        )
+    found = observations(config, followup)
+    if found.get("Product API schema."):
+        scope = f"IN SCHEMA {db}.API"
+        observations(
+            config,
+            [
+                (
+                    "Registered DCM project.",
+                    named_object(
+                        "DCM PROJECTS",
+                        "ADF_PROJECT",
+                        '"name" AS NAME, "owner" AS OWNER',
+                        scope,
+                    ),
+                ),
+                (
+                    "Outbound identity.",
+                    named_object(
+                        "SECRETS",
+                        "ADF_IDENTITY",
+                        '"name" AS NAME, "secret_type" AS TYPE, "owner" AS OWNER',
+                        scope,
+                    ),
+                ),
+                (
+                    "Azure HTTPS egress rule.",
+                    named_object(
+                        "NETWORK RULES",
+                        "ADF_HOSTS",
+                        '"name" AS NAME, "mode" AS MODE, "type" AS TYPE, "owner" AS OWNER',
+                        scope,
+                    ),
+                ),
+            ],
+        )
+    if not state["Configured warehouse."]:
+        print(
+            f"The required warehouse {wh} must exist before foundation can run.",
+            flush=True,
+        )
+    planned = inbound(config, preview=True)
+    for value in (planned["issuer"], planned["principal"]):
+        if "<unresolved " in value:
+            print(
+                f"Unresolved placeholder in the proposed identity binding: {value}",
+                flush=True,
+            )
+    for command, purpose in PURPOSES.items():
+        if command == "egress":
+            announce(
+                "PROPOSED READ ONLY",
+                "Check external access support after the stable identity exists.",
+                egress_plan(db),
+            )
+        announce("PROPOSED CHANGE", purpose, bootstrap_sql(command, planned))
+    grants = "\n".join(
+        f"GRANT USAGE ON PROCEDURE {db}.API.{signature} TO ROLE {config['caller']};"
+        for signature in sorted(PUBLIC_SIGNATURES)
+    )
+    announce(
+        "PROPOSED CHANGE",
+        "DCM grants permission to call the two published procedures.",
+        grants,
+    )
+
+
 def bootstrap(command, config, output):
     verify(config, admin=True)
     if command == "foundation":
-        config["issuer"] = (
-            "https://login.microsoftonline.com/"
-            + str(UUID(setting("AZURE_TENANT_ID")))
-            + "/v2.0"
-        )
-        config["principal"] = str(UUID(setting("CI_PRINCIPAL_ID")))
+        config = inbound(config)
     else:
         db = config["db"]
         namespace = query(
@@ -183,6 +412,7 @@ def bootstrap(command, config, output):
                   AND "owner" = 'ACCOUNTADMIN' AND "comment" = '{config["marker"]} schema';
         """,
             admin=True,
+            purpose="Verify the existing database and schema have the setup owner and purpose.",
         )
         if namespace != [[{"OK": 1}], [{"OK": 1}]]:
             raise ValueError(
@@ -192,20 +422,38 @@ def bootstrap(command, config, output):
         # Simulate both network objects before applying either. Trial accounts
         # report error 509009 here, leaving the independent identity intact.
         db = config["db"]
-        query(
+        rows = query(
             config,
-            f"""
-            EXECUTE DCM PLAN FROM BEGIN
-              DEFINE NETWORK RULE {db}.API.ADF_HOSTS MODE=EGRESS TYPE=HOST_PORT
-                VALUE_LIST=('login.microsoftonline.com:443','management.azure.com:443');
-              DEFINE EXTERNAL ACCESS INTEGRATION {db}_ADF_EGRESS
-                ALLOWED_NETWORK_RULES=({db}.API.ADF_HOSTS)
-                ALLOWED_AUTHENTICATION_SECRETS=({db}.API.ADF_IDENTITY) ENABLED=TRUE;
-            END;
-        """,
+            egress_plan(db),
             admin=True,
+            purpose="Simulate the egress rule and integration to verify account support before changing either.",
         )
-    query(config, bootstrap_sql(command, config), admin=True)
+        report = json.loads(rows[0]["result"])
+        show_query_id(report, "Egress capability plan")
+        if report.get("status") != "SUCCESSFUL":
+            raise ValueError(
+                f"Snowflake egress capability plan returned status {report.get('status')}."
+            )
+    query(
+        config,
+        bootstrap_sql(command, config),
+        admin=True,
+        purpose=PURPOSES[command],
+        action="CHANGE",
+    )
+    if command == "foundation":
+        print(
+            f"Verified {config['db']}.API, warehouse {config['warehouse']}, DCM project {config['db']}.API.ADF_PROJECT, roles {config['owner']} and {config['caller']}, service user {config['ci_user']} and its Azure identity.",
+            flush=True,
+        )
+        observations(
+            config,
+            [
+                role_grants(config["owner"]),
+                role_grants(config["caller"]),
+                *user_checks(config["ci_user"]),
+            ],
+        )
     if command == "identity":
         rows = query(
             config,
@@ -215,6 +463,7 @@ def bootstrap(command, config, output):
                          "workload_identity_federation_subject" AS SUBJECT FROM $1
         """,
             admin=True,
+            purpose="Read the public issuer and subject for the Entra federated identity credential.",
         )
         identity = {"issuer": rows[0]["ISSUER"], "subject": rows[0]["SUBJECT"]}
         if (
@@ -225,6 +474,26 @@ def bootstrap(command, config, output):
                 "Snowflake did not return an outbound WIF issuer and subject."
             )
         output.write_text(json.dumps(identity) + "\n")
+        print(
+            f"Verified {config['db']}.API.ADF_IDENTITY public trust {json.dumps(identity)}",
+            flush=True,
+        )
+    if command == "egress":
+        db = config["db"]
+        observations(
+            config,
+            [
+                (
+                    "Configured Azure destinations.",
+                    f"""DESC NETWORK RULE {db}.API.ADF_HOSTS ->> SELECT "value_list" AS HOSTS FROM $1""",
+                ),
+                (
+                    "External access integration settings.",
+                    f"""DESC INTEGRATION {db}_ADF_EGRESS ->> SELECT "property" AS PROPERTY, "property_value" AS VALUE FROM $1 WHERE "property" IN ('ENABLED','ALLOWED_NETWORK_RULES','ALLOWED_AUTHENTICATION_SECRETS','ALLOWED_API_AUTHENTICATION_INTEGRATIONS') ORDER BY PROPERTY""",
+                ),
+                role_grants(config["owner"]),
+            ],
+        )
     print(
         f"Verified {command} in {config['account']} using {config['db']}.", flush=True
     )
@@ -334,6 +603,12 @@ def check_plan(report, config):
     return changes
 
 
+def show_query_id(report, operation):
+    query_id = report.get("metadata", {}).get("query_id")
+    if query_id:
+        print(f"{operation} Snowflake query ID {query_id}", flush=True)
+
+
 def release(config, *, deploy):
     verify(config, admin=False)
     db = config["db"]
@@ -345,6 +620,7 @@ def release(config, *, deploy):
               WHERE "name" = '{db}_ADF_EGRESS' AND "comment" = '{config["marker"]} egress'
     """,
         admin=False,
+        purpose="Check that the WIF release role can see the enabled product egress integration.",
     )
     if enabled != [{"READY": True}]:
         raise ValueError(
@@ -365,15 +641,29 @@ def release(config, *, deploy):
         args = [db + ".API.ADF_PROJECT", "--from", str(project), *connection]
 
         def plan():
-            execute(
-                [*command, "dcm", "plan", *args, "--save-output"], cwd=path, env=env
+            plan_command = [*command, "dcm", "plan", *args, "--save-output"]
+            announce(
+                "READ ONLY DCM PLAN",
+                "Calculate changes against the registered project.",
+                shlex.join(plan_command),
             )
+            execute(plan_command, cwd=path, env=env)
             report = json.loads((path / "out" / "plan_result.json").read_text())
+            show_query_id(report, "DCM plan")
             return check_plan(report, config)
 
         changes = plan()
         if deploy and changes:
-            execute([*command, "dcm", "deploy", *args], cwd=path, env=env)
+            deploy_command = [*command, "dcm", "deploy", *args, "--save-output"]
+            announce(
+                "CHANGE",
+                "Apply the checked procedure definitions and caller grants.",
+                shlex.join(deploy_command),
+            )
+            execute(deploy_command, cwd=path, env=env)
+            deployed = path / "out" / "deploy_result.json"
+            if deployed.is_file():
+                show_query_id(json.loads(deployed.read_text()), "DCM deployment")
             if plan():
                 raise ValueError("Snowflake still reports changes after deployment.")
         if deploy:
@@ -383,12 +673,14 @@ def release(config, *, deploy):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
-    for command in ("foundation", "egress", "verify-ci", "plan", "deploy"):
+    for command in ("preview", "foundation", "egress", "verify-ci", "plan", "deploy"):
         subs.add_parser(command)
     subs.add_parser("identity").add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     config = configuration()
-    if args.command in {"foundation", "identity", "egress"}:
+    if args.command == "preview":
+        preview(config)
+    elif args.command in {"foundation", "identity", "egress"}:
         bootstrap(args.command, config, getattr(args, "output", None))
     elif args.command == "verify-ci":
         verify(config, admin=False)

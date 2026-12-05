@@ -6,15 +6,35 @@ import subprocess
 from typing import Any
 from urllib.parse import quote, urlsplit
 
+if __package__:
+    from .operator_log import announce
+else:
+    from operator_log import announce
+
 DEVOPS_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798"
 GROUP = "snow-adf"
 ENDPOINT = "sc-snow-adf-deploy"
 BOOTSTRAP_POOL = "snow-adf-bootstrap"
+IDENTITY_NAMES = {
+    "ADF_CI_IDENTITY_NAME": "id-snow-adf-ci",
+    "ADF_RUNTIME_IDENTITY_NAME": "id-snow-adf-runtime",
+}
+TARGET_SETTINGS = {
+    "ADF_SUBSCRIPTION_ID",
+    "ADF_RESOURCE_GROUP",
+    "ADF_FACTORY_NAME",
+    "SNOWFLAKE_ACCOUNT",
+    "SNOWFLAKE_DATABASE",
+    "SNOWFLAKE_WAREHOUSE",
+}
+GROUP_SETTINGS = TARGET_SETTINGS | IDENTITY_NAMES.keys() | {"RUNTIME_CLIENT_ID"}
 
 
-def az(*args: str) -> Any:
+def az(*args: str, purpose: str, write: bool = False) -> Any:
+    command = ["az", *args, "--only-show-errors", "-o", "json"]
+    announce(command, purpose, write=write)
     result = subprocess.run(
-        ["az", *args, "--only-show-errors", "-o", "json"],
+        command,
         check=True,
         text=True,
         stdout=subprocess.PIPE,
@@ -52,6 +72,7 @@ class DevOps:
         *,
         org: bool = False,
         version: str = "7.1",
+        purpose: str = "",
     ) -> Any:
         url = (self.org if org else self.base) + "/_apis/" + route
         url += ("&" if "?" in url else "?") + "api-version=" + version
@@ -65,14 +86,32 @@ class DevOps:
                     json.dumps(data),
                 ]
             )
-        return az(*args)
+        read = method == "GET"
+        if not purpose:
+            action = {
+                "GET": "Look up",
+                "POST": "Create",
+                "PUT": "Update",
+                "PATCH": "Update",
+            }[method]
+            purpose = f"{action} Azure DevOps {route.split('?')[0]} in {self.org if org else self.base}."
+        return az(*args, purpose=purpose, write=not read)
 
     def authorize(
-        self, kind: str, resource_id: str | int, definitions: list[int]
+        self,
+        kind: str,
+        resource_id: str | int,
+        definitions: list[int],
+        *,
+        exclusive: bool = False,
     ) -> None:
         route = f"pipelines/pipelinepermissions/{kind}/{resource_id}"
         version = "7.1-preview.1"
-        state = self.request(route, version=version)
+        state = self.request(
+            route,
+            version=version,
+            purpose=f"Check which pipelines can use {kind} {resource_id}.",
+        )
         if state.get("allPipelines", {}).get("authorized"):
             raise ValueError(
                 f"{kind} {resource_id} is open to every pipeline. Restrict its pipeline permissions first."
@@ -80,13 +119,22 @@ class DevOps:
         authorized = {
             item["id"] for item in state.get("pipelines", []) if item.get("authorized")
         }
+        if exclusive and authorized.difference(definitions):
+            raise ValueError(
+                f"{kind} {resource_id} already authorizes additional pipelines {sorted(authorized.difference(definitions))}. Review those permissions before continuing."
+            )
         missing = [i for i in definitions if i not in authorized]
+        print(
+            f"Currently authorized on {kind} {resource_id}: {sorted(authorized)}. Requested pipeline IDs: {definitions}.",
+            flush=True,
+        )
         if missing:
             state = self.request(
                 route,
                 "PATCH",
                 {"pipelines": [{"id": i, "authorized": True} for i in missing]},
                 version=version,
+                purpose=f"Authorize only the listed additional pipeline IDs {missing} on {kind} {resource_id}.",
             )
             granted = {
                 item["id"]
@@ -97,6 +145,10 @@ class DevOps:
                 raise RuntimeError(
                     f"Pipeline authorization did not persist for {kind} {resource_id}"
                 )
+            print(
+                f"Verified pipeline access for {definitions} on {kind} {resource_id}.",
+                flush=True,
+            )
 
     def restrict_main(self, kind: str, resource_id: str | int, name: str) -> None:
         """Bind the protected resource to main on the server, outside the YAML."""
@@ -115,6 +167,10 @@ class DevOps:
                     raise ValueError(
                         f"{name} already has a different branch control policy"
                     )
+                print(
+                    f"{name} already restricts deployment sources to refs/heads/main. Reusing the branch-control check.",
+                    flush=True,
+                )
                 return
         self.request(
             api,
@@ -140,6 +196,7 @@ class DevOps:
                 },
             },
             version=version,
+            purpose=f"Require refs/heads/main in the server-side policy protecting {name}.",
         )
 
     def definition(self, name: str) -> dict:
@@ -157,3 +214,55 @@ class DevOps:
         if len(groups) != 1:
             raise ValueError("Register the snow-adf variable group first")
         return groups[0]
+
+    def save_group_values(
+        self, group: dict, updates: dict[str, str], expected_names: set[str]
+    ) -> None:
+        values = group["variables"]
+        if set(values) - expected_names or any(
+            v.get("isSecret") for v in values.values()
+        ):
+            raise ValueError(
+                "The snow-adf group contains unrelated settings or secrets. Review its ownership before updating it."
+            )
+        changed = {}
+        for key, value in updates.items():
+            previous = values.get(key, {}).get("value")
+            if previous not in (None, value):
+                raise ValueError(
+                    f"{key} already identifies a different resource. Review the existing binding."
+                )
+            if previous is None:
+                changed[key] = {"value": value}
+        if not changed:
+            print(
+                f"Existing settings in {GROUP} match the requested identities.",
+                flush=True,
+            )
+            return
+        project = self.request("projects/" + quote(self.project, safe=""), org=True)
+        self.request(
+            f"distributedtask/variablegroups/{group['id']}",
+            "PUT",
+            {
+                "name": GROUP,
+                "type": "Vsts",
+                "description": group.get("description"),
+                "variables": {**values, **changed},
+                "variableGroupProjectReferences": [
+                    {
+                        "name": GROUP,
+                        "projectReference": {
+                            "id": project["id"],
+                            "name": project["name"],
+                        },
+                    }
+                ],
+            },
+            org=True,
+            version="7.1-preview.2",
+            purpose=f"Record the missing non-secret settings {sorted(changed)} in {GROUP}.",
+        )
+        observed = self.group()["variables"]
+        if any(observed[key]["value"] != value for key, value in updates.items()):
+            raise RuntimeError("The updated Azure DevOps settings did not persist")

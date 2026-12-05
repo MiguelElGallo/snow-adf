@@ -1,7 +1,9 @@
 import http.client
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
@@ -220,6 +222,64 @@ class DcmTests(unittest.TestCase):
         deploy.check_role_changes(changes, "SNOW_ADF_CALLER", self.config)
         with self.assertRaises(ValueError):
             deploy.check_role_changes(changes, "SNOW_ADF_OWNER", self.config)
+
+
+class BootstrapAuditTests(unittest.TestCase):
+    def test_preview_reads_only_metadata_and_labels_unresolved_identity(self):
+        env = {
+            "SNOWFLAKE_ACCOUNT": "MYORG-MYACCOUNT",
+            "SNOWFLAKE_WAREHOUSE": "EXISTING_WH",
+            "SNOWFLAKE_DATABASE": "APP",
+            "SNOWFLAKE_TOKEN": "private-token-sentinel",
+        }
+        account = [
+            {
+                "ACCOUNT_NAME": "MYORG-MYACCOUNT",
+                "ROLE_NAME": "ACCOUNTADMIN",
+                "USER_NAME": "ADMIN",
+                "SESSION_WAREHOUSE": "EXISTING_WH",
+            }
+        ]
+        inventory = [[], [{"NAME": "EXISTING_WH"}], [], [], [], []]
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch.object(
+                deploy,
+                "execute",
+                side_effect=[json.dumps(account), json.dumps(inventory)],
+            ) as cli,
+            redirect_stdout(io.StringIO()) as log,
+        ):
+            deploy.preview(deploy.configuration())
+        submitted = "\n".join(call.kwargs["sql"] for call in cli.call_args_list)
+        self.assertIn("SELECT CURRENT_ORGANIZATION_NAME()", submitted)
+        self.assertIn("SHOW GRANTS ON ACCOUNT", submitted)
+        self.assertNotIn("EXECUTE IMMEDIATE", submitted)
+        self.assertNotIn("GRANT ROLE", submitted)
+        self.assertNotIn("CREATE USER IF NOT EXISTS", submitted)
+        output = log.getvalue()
+        self.assertIn("[PROPOSED CHANGE]", output)
+        self.assertIn("GRANT ROLE APP_OWNER TO USER APP_CI", output)
+        self.assertIn("<unresolved CI_PRINCIPAL_ID>", output)
+        self.assertIn("[READ ONLY]", output)
+        self.assertNotIn("private-token-sentinel", output)
+
+    def test_cli_diagnostic_preserves_error_and_redacts_authentication_material(self):
+        token = "eyJheader.eyJpayload.signature"
+        result = SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr=f"Login failed AADSTS70021 {token} Bearer opaque-token",
+        )
+        with (
+            patch.object(deploy.subprocess, "run", return_value=result),
+            self.assertRaises(RuntimeError) as error,
+        ):
+            deploy.execute(["snow", "sql"])
+        message = str(error.exception)
+        self.assertIn("AADSTS70021", message)
+        self.assertNotIn(token, message)
+        self.assertNotIn("opaque-token", message)
 
 
 if __name__ == "__main__":

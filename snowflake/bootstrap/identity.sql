@@ -4,8 +4,10 @@ DECLARE
   verified INTEGER;
   shown VARCHAR;
 BEGIN
+  -- Change if missing. Preserve the Snowflake WIF secret so the Entra federation subject stays stable.
   CREATE SECRET IF NOT EXISTS {{ db }}.API.ADF_IDENTITY
     TYPE = WORKLOAD_IDENTITY_FEDERATION COMMENT = '{{ marker }} outbound identity';
+  -- Read only. Confirm the type, purpose and administrative owner before exporting the public binding.
   SHOW SECRETS LIKE 'ADF_IDENTITY' IN SCHEMA {{ db }}.API;
   shown := SQLID;
   SELECT COUNT(*) INTO :verified FROM TABLE(RESULT_SCAN(:shown))
