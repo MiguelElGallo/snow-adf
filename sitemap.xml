@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/explanation/federation/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/how-to/enroll-pipelines/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/how-to/identity-access/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/how-to/publish-docs/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/how-to/troubleshoot/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/reference/procedures/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/reference/settings/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/tutorials/deploy-and-run/</loc>
+      </url>
+      <url>
+        <loc>https://miguelelgallo.github.io/snow-adf/tutorials/snowflake-wif/</loc>
+      </url>
+</urlset>
