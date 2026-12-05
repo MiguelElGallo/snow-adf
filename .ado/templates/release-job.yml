@@ -1,0 +1,78 @@
+parameters:
+  - name: action
+    type: string
+    values: [verify, plan, deploy, smoke]
+  - name: agentPool
+    type: string
+  - name: pipelineName
+    type: string
+    default: ''
+  - name: parametersJson
+    type: string
+    default: ''
+  - name: expectedStatus
+    type: string
+    default: ''
+
+jobs:
+  - job: Snowflake
+    displayName: Snowflake ${{ parameters.action }}
+    timeoutInMinutes: 45
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    pool:
+      ${{ if or(eq(trim(parameters.agentPool), 'hosted'), eq(trim(parameters.agentPool), ''), eq(trim(parameters.agentPool), 'snow-adf-bootstrap'), contains(parameters.agentPool, '$')) }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ trim(parameters.agentPool) }}
+        demands: Agent.OS -equals Linux
+    steps:
+      - ${{ if or(eq(trim(parameters.agentPool), ''), eq(trim(parameters.agentPool), 'snow-adf-bootstrap'), contains(parameters.agentPool, '$')) }}:
+          - bash: |
+              echo 'Select hosted or an ordinary Linux pool by name.' >&2
+              exit 2
+            displayName: Reject invalid release pool
+      - checkout: self
+        persistCredentials: false
+      - bash: |
+          set -euo pipefail
+          umask 077
+          python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Snowflake CLI requires Python 3.11 or later.")'
+          venv="$AGENT_TEMPDIRECTORY/snow-adf-$SYSTEM_JOBID"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip --disable-pip-version-check install --quiet -r .ado/requirements.txt
+        displayName: Install pinned Snowflake CLI and Azure WIF dependencies
+      - task: AzureCLI@2
+        displayName: Run ${{ parameters.action }} with the release identity
+        inputs:
+          azureSubscription: sc-snow-adf-deploy
+          scriptType: bash
+          scriptLocation: inlineScript
+          addSpnToEnvironment: true
+          visibleAzLogin: false
+          inlineScript: |
+            set -euo pipefail
+            umask 077
+            actual=$(az account show --query id --output tsv)
+            if [[ "${actual,,}" != "${ADF_SUBSCRIPTION_ID,,}" ]]; then
+              echo 'The service connection targets a different subscription.' >&2
+              exit 2
+            fi
+            export PATH="$AGENT_TEMPDIRECTORY/snow-adf-$SYSTEM_JOBID/bin:$PATH"
+            python scripts/wif.py "$RELEASE_ACTION"
+        env:
+          RELEASE_ACTION: ${{ parameters.action }}
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+          SNOWFLAKE_ACCOUNT: $(SNOWFLAKE_ACCOUNT)
+          SNOWFLAKE_DATABASE: $(SNOWFLAKE_DATABASE)
+          SNOWFLAKE_WAREHOUSE: $(SNOWFLAKE_WAREHOUSE)
+          ADF_SUBSCRIPTION_ID: $(ADF_SUBSCRIPTION_ID)
+          ADF_RESOURCE_GROUP: $(ADF_RESOURCE_GROUP)
+          ADF_FACTORY_NAME: $(ADF_FACTORY_NAME)
+          ${{ if or(eq(parameters.action, 'plan'), eq(parameters.action, 'deploy')) }}:
+            RUNTIME_CLIENT_ID: $(RUNTIME_CLIENT_ID)
+          ${{ if eq(parameters.action, 'smoke') }}:
+            # Encode literal dollar signs before Azure Pipelines expands runtime variables.
+            SMOKE_PIPELINE_JSON: ${{ replace(convertToJson(parameters.pipelineName), '$', '\u0024') }}
+            SMOKE_PARAMETERS_JSON: ${{ replace(parameters.parametersJson, '$', '\u0024') }}
+            SMOKE_EXPECTED_STATUS: ${{ parameters.expectedStatus }}

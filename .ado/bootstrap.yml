@@ -1,0 +1,29 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: phase
+    type: string
+    displayName: Configure identities only or include external access
+    default: complete
+    values: [foundation, complete]
+
+variables:
+  - group: snow-adf
+
+pool:
+  name: snow-adf-bootstrap
+
+jobs:
+  - job: Bootstrap
+    displayName: Set up trust for the existing factory
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    timeoutInMinutes: 45
+    steps:
+      - checkout: self
+        clean: true
+        persistCredentials: false
+      - bash: python3 scripts/bootstrap.py
+        displayName: Bind Azure DevOps and Snowflake workload identities
+        env:
+          BOOTSTRAP_PHASE: ${{ parameters.phase }}

@@ -1,0 +1,8 @@
+{
+  "ADF_SUBSCRIPTION_ID": "<subscription UUID>",
+  "ADF_RESOURCE_GROUP": "<existing resource group>",
+  "ADF_FACTORY_NAME": "<existing classic factory>",
+  "SNOWFLAKE_ACCOUNT": "<organization>-<account>",
+  "SNOWFLAKE_DATABASE": "SNOW_ADF",
+  "SNOWFLAKE_WAREHOUSE": "<existing warehouse>"
+}

@@ -1,0 +1,33 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: pipelineName
+    displayName: Existing Azure Data Factory pipeline to start once
+    type: string
+    default: ''
+  - name: parametersJson
+    displayName: ADF pipeline parameters (JSON object)
+    type: string
+    default: ''
+  - name: expectedStatus
+    displayName: Expected terminal status
+    type: string
+    default: choose
+    values: [choose, Succeeded, Failed]
+  - name: agentPool
+    displayName: Hosted Ubuntu or an ordinary Linux agent pool
+    type: string
+    default: hosted
+
+variables:
+  - group: snow-adf
+
+jobs:
+  - template: templates/release-job.yml
+    parameters:
+      action: smoke
+      agentPool: ${{ parameters.agentPool }}
+      pipelineName: ${{ parameters.pipelineName }}
+      parametersJson: ${{ parameters.parametersJson }}
+      expectedStatus: ${{ parameters.expectedStatus }}

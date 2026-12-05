@@ -1,0 +1,9 @@
+{
+  "actions": [
+    "Microsoft.DataFactory/factories/pipelines/createrun/action",
+    "Microsoft.DataFactory/factories/pipelineruns/read"
+  ],
+  "notActions": [],
+  "dataActions": [],
+  "notDataActions": []
+}

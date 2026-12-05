@@ -1,0 +1,22 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: mode
+    displayName: Release action
+    type: string
+    default: plan
+    values: [verify, plan, deploy]
+  - name: agentPool
+    displayName: Hosted Ubuntu or an ordinary Linux agent pool
+    type: string
+    default: hosted
+
+variables:
+  - group: snow-adf
+
+jobs:
+  - template: templates/release-job.yml
+    parameters:
+      action: ${{ parameters.mode }}
+      agentPool: ${{ parameters.agentPool }}
