@@ -68,7 +68,7 @@ form = urlencode(
 )
 ```
 
-The `scope` identifies **Azure Resource Manager** as the API the worker wants to call. Entra returns an access token for ARM. The worker uses that token in the `Authorization: Bearer` header for the request to `management.azure.com`. Both credentials stay inside the Snowflake invocation. [Snowflake's outbound WIF guide](https://docs.snowflake.com/en/user-guide/workload-identity-federation-outbound). [Microsoft's client credentials flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow).
+The `scope` identifies **Azure Resource Manager** as the API the worker wants to call. Entra returns an access token for ARM. The private worker sends this token in the `Authorization: Bearer` header to `management.azure.com`. The SQL caller receives only run metadata. [Snowflake’s outbound WIF guide](https://docs.snowflake.com/en/user-guide/workload-identity-federation-outbound) · [Microsoft’s client credentials flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow)
 
 ### Compare the public trust settings
 
@@ -96,7 +96,7 @@ Match the issuer and subject exactly, including case. The Azure audience list co
 
 ## Repeat the lookup from Python
 
-Use your ordinary Snowflake Python Connector connection. This example assumes a named connection, `adf_caller`, configured with the same assigned role, warehouse, database, and schema `API`. Enter the same four Azure values you used in the worksheet. The client sends SQL to Snowflake and prints the run metadata. [Configure a named connection](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect).
+Use your ordinary Snowflake Python Connector connection. Replace the example connection name `adf_caller` with a profile configured with the same assigned role, warehouse, database and schema `API`. Enter the same four Azure values you used in the worksheet. The client sends SQL to Snowflake and prints the run metadata. [Configure a named connection](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect).
 
 ```python
 import json
@@ -117,7 +117,9 @@ with snowflake.connector.connect(connection_name="adf_caller") as connection:
         print(run["pipelineName"], run["status"], run["runId"])
 ```
 
-Compare the output with your worksheet. The same run ID should appear in both. The deployed procedure makes the two HTTPS requests. Its Python package list pins `certifi`, and its HTTP helper passes `ssl.create_default_context(cafile=certifi.where())` into `HTTPSConnection` for both Entra and ARM. That preserves certificate-chain and hostname verification. If the saved procedure reports `CERTIFICATE_VERIFY_FAILED` with `verify_code=20` (“unable to get local issuer certificate”), check the deployed worker and rerun the status lookup using the caller role. [Troubleshoot the saved procedure](../how-to/troubleshoot.md).
+Compare the output with your worksheet. The same run ID should appear in both. In the live check, this parameterized Python call ran under the installed caller role with secondary roles disabled. All five returned fields matched an independent ARM lookup of the same failed run.
+
+The deployed procedure makes the two HTTPS requests. Its Python package list pins `certifi`, and its HTTP helper passes `ssl.create_default_context(cafile=certifi.where())` into `HTTPSConnection` for both Entra and ARM. That preserves certificate-chain and hostname verification. If the saved procedure reports `SSLCertVerificationError` with `verify_code=20` (“unable to get local issuer certificate”), check the deployed worker and rerun the status lookup using your assigned role. [Troubleshoot the saved procedure](../how-to/troubleshoot.md).
 
 ## Optionally start one authorized run
 

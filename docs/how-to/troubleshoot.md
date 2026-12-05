@@ -34,9 +34,9 @@ During smoke verification, `Queued`, `InProgress` and `Canceling` continue polli
 
 ## Check the Snowflake release
 
-Open the failing Azure DevOps job. On `snow-adf-deploy`, run `mode=verify` to check the native Azure WIF login as `<DATABASE>_CI` using `<DATABASE>_OWNER` and its DCM project ownership. Run `mode=plan` to see the proposed DCM changes. A completed `mode=deploy` reports its Snowflake query IDs, verifies the private worker's grants, and finishes with a zero-change plan. [Deployment tutorial](../tutorials/deploy-and-run.md)
+Open the failing Azure DevOps job. On `snow-adf-deploy`, run `mode=verify` to check the native Azure WIF login as `<DATABASE>_CI` using `<DATABASE>_OWNER` and its DCM project ownership. Run `mode=plan` to see the proposed procedure and grant changes. When the deployment applies changes, it runs the registered project's plan again. A successful `mode=deploy` reports zero remaining changes and verifies that the private worker's only direct grant is ownership. [Deployment tutorial](../tutorials/deploy-and-run.md)
 
-If sign-in fails, compare the CI identity's **principal ID** with the Snowflake service user's Azure subject. Check the tenant issuer and the service connection's own issuer and subject. Use the bootstrap preview to show the configured values. A Snowflake error `509009` during the bootstrap egress plan means the account rejected external access. Confirm the account's external-access capability before repeating `phase=complete`. In the tested installation this check passed after conversion from trial to paid. [Identity checks](identity-access.md) · [Snowflake workload identity setup](https://docs.snowflake.com/en/user-guide/workload-identity-federation)
+If sign-in fails, compare the CI identity's **principal ID** with the Snowflake service user's Azure subject. Check the tenant issuer and the service connection's own issuer and subject. Use the bootstrap preview to show the configured values. A Snowflake error `509009` during the bootstrap egress plan means the account rejected external access. Confirm the account's external-access capability before repeating `phase=complete`. In the tested installation the same inline capability plan succeeded after conversion from trial to paid. That plan simulates a network rule and integration. Use the registered project's plan to check procedure drift. [Identity checks](identity-access.md) · [Snowflake workload identity setup](https://docs.snowflake.com/en/user-guide/workload-identity-federation)
 
 If an authorized operator needs to distinguish an older procedure from the currently deployed release, inspect the metadata. These examples use the default names.
 
@@ -52,17 +52,20 @@ The worker's direct grant should be `OWNERSHIP` by `SNOW_ADF_OWNER`. On the secr
 
 ## Repair certificate verification
 
-`SSLCertVerificationError` with `verify_code=20` means Python could not build the remote certificate chain to a trusted local issuer. On the Entra leg, such a failure occurs before Entra receives the token request. The observed correction was to supply the pinned certifi CA bundle **explicitly** to the SSL context used for both Azure hosts. Installing certifi alone leaves the default trust-store selection in place.
+`SSLCertVerificationError` with `verify_code=20` means Python could not build the remote certificate chain to a trusted local issuer. On the Entra leg, such a failure occurs before Entra receives the token request. The earlier saved procedure reported a generic `ENTRA_TOKEN transport error`. A separate operator diagnostic identified the certificate-chain error. The verified worker supplies the pinned certifi CA bundle **explicitly** to the SSL context used for both Azure hosts. Installing certifi alone leaves the default trust-store selection in place.
 
 ```python
 import http.client
 import ssl
 from functools import cache
 
+
 @cache
 def tls_context():
     import certifi
+
     return ssl.create_default_context(cafile=certifi.where())
+
 
 # host is login.microsoftonline.com or management.azure.com.
 connection = http.client.HTTPSConnection(host, timeout=20, context=tls_context())

@@ -29,7 +29,7 @@ Azure grants the CI identity Reader on its own managed-identity resource. A CI j
 | `api://AzureADTokenExchange` | Audience supplied to the Snowflake SQL issuer | Entra checks the assertion's `aud` against the runtime FIC |
 | Runtime client ID and ARM scope | Runtime identity's application/client ID and `https://management.azure.com/.default` | Entra token request for ARM access |
 
-The bootstrap preserves the existing WIF secret across releases. Its subject identifies this Snowflake workload. Replacing the secret changes that identity and requires the runtime FIC to be updated. Read the issuer and subject from the installed secret when diagnosing a mismatch. [Snowflake outbound federation](https://docs.snowflake.com/en/user-guide/workload-identity-federation-outbound) · [Inspect or configure identity access](../how-to/identity-access.md)
+Bootstrap uses `CREATE SECRET IF NOT EXISTS` to preserve the WIF secret across releases. Its subject identifies this Snowflake workload. After an intentional replacement, compare the issuer and subject from `DESC SECRET` with the runtime FIC. If either value differs, update the trust through the approved identity process and verify an existing run. [Snowflake outbound federation](https://docs.snowflake.com/en/user-guide/workload-identity-federation-outbound) · [Inspect or configure identity access](../how-to/identity-access.md)
 
 ## How the worker verifies Azure
 

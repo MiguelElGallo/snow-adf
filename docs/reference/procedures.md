@@ -18,10 +18,13 @@ USE ROLE ANALYTICS_OPERATOR;
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE ANALYTICS_WH;
 USE SCHEMA SNOW_ADF.API;
-SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE(), CURRENT_SCHEMA(),
+       IS_ROLE_IN_SESSION('SNOW_ADF_CALLER') AS HAS_CALLER_ROLE;
 ```
 
-The final query should show the operator role, the configured warehouse, the product database and `API`. The caller role already has warehouse, database and schema `USAGE`, plus `USAGE` on both public procedures. The procedure owner has `USAGE` on the WIF secret and external access integration. [Snowflake owner-rights procedures](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights)
+The final query should show your assigned role, the configured warehouse, the product database, `API` and `TRUE`. For another installation database, substitute its caller-role name in `IS_ROLE_IN_SESSION` as well. With secondary roles disabled, this checks the active role's own hierarchy. Confirm the application user's actual access with the existing-run lookup below. [Snowflake role hierarchy check](https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session)
+
+The caller role has warehouse, database and schema `USAGE`, plus `USAGE` on both public procedures. The procedure owner holds `USAGE` on the WIF secret and external access integration. The live acceptance check used the installed caller role. A separate check found that `SYSADMIN` inherited both the owner and caller roles. [Snowflake owner-rights procedures](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights)
 
 ## Set the target once
 
@@ -44,6 +47,8 @@ TRIGGER_PIPELINE(
 ```
 
 The JSON object's **top-level keys are the existing pipeline's parameter names**. This example starts a run of a pipeline that declares an array parameter named `filenames`. Use a one-element array to pass one filename. For a pipeline that accepts no parameters, use `OBJECT_CONSTRUCT()`. You can include strings, numbers, booleans, arrays and nested objects as the target pipeline expects. [ADF create-run request body](https://learn.microsoft.com/en-us/rest/api/datafactory/pipelines/create-run?view=rest-datafactory-2018-06-01)
+
+To preserve every decimal digit, pass the value as a quoted JSON string to an ADF parameter declared as a string. In a warehouse-local test, the Python handler preserved `1.25`. The unquoted value `123456789012345678.123456789012345678` arrived as a Python integer and the round trip yielded `123456789012345680`. Quoting the same value preserved every digit. [Snowflake SQL and Python type mappings](https://docs.snowflake.com/en/developer-guide/udf-stored-procedure-data-type-mapping#sql-python-data-type-mappings)
 
 ```sql
 CALL TRIGGER_PIPELINE(
@@ -78,7 +83,7 @@ CALL GET_PIPELINE_RUN(
 );
 ```
 
-Each call makes one observation. For example, an early response can look like this. [ADF get-run response](https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01)
+Each call makes one observation. This example illustrates a queued run. The acceptance checks observed completed runs with `Succeeded` and `Failed`. [ADF get-run response](https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01)
 
 ```json
 {

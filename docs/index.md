@@ -6,8 +6,8 @@ Use a SQL call to start an existing pipeline in classic Azure Data Factory. Pass
 
 | Your goal | What you will do |
 | --- | --- |
-| **Deploy the tool** | Connect a private Azure DevOps project to Snowflake and an existing factory. Preview the changes, deploy the Python procedures with Snowflake Database Change Management (DCM), and verify the installation. [Deploy and run](tutorials/deploy-and-run.md) |
-| **Learn workload identity federation** | Check a known run from SQL and follow the request through Snowflake, Microsoft Entra ID, and Azure Resource Manager. You can complete this tutorial with the caller role on an existing installation. [Learn Snowflake WIF](tutorials/snowflake-wif.md) |
+| **Deploy the tool** | Connect a private Azure DevOps project to Snowflake and an existing factory. Preview the changes and deploy the Python procedures with Snowflake Database Change Management (DCM). You can install before the factory has any run history. [Deploy and verify](tutorials/deploy-and-run.md) |
+| **Learn workload identity federation** | On an existing installation, use your caller role and a known run ID to check a run from SQL. Follow the request through Snowflake, Microsoft Entra ID, and Azure Resource Manager. Your operator can supply the run ID and the public trust settings used in the exercise. [Learn Snowflake WIF](tutorials/snowflake-wif.md) |
 
 [![Azure DevOps deploys the procedures to Snowflake. A Snowflake procedure exchanges an assertion with Microsoft Entra ID, calls Azure Resource Manager with the resulting access token, and returns a Data Factory run ID or status.](assets/federated-adf.png)](assets/federated-adf.png)
 

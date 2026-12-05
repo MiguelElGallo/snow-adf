@@ -47,7 +47,7 @@ else:
     from pipeline_folders import PRODUCT_PIPELINES, inspect_folder, normalize_folder
 
 SCRIPTS = Path(__file__).resolve().parent
-AGENT_GUIDE = "https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/linux-agent?view=azure-devops"
+AGENT_DOCS = "https://learn.microsoft.com/en-us/azure/devops/pipelines/agents"
 FIELDS = {
     "ADF_SUBSCRIPTION_ID": "Azure subscription ID",
     "ADF_RESOURCE_GROUP": "Resource group containing the existing factory",
@@ -231,10 +231,13 @@ def readiness(ado: DevOps) -> bool:
             )
             return True
     print(
-        f"Attach an administrative agent to {BOOTSTRAP_POOL} with Azure CLI signed in to the target tenant and the Snowflake bootstrap CLI connection available to its OS user. Start it before queuing."
+        f"Start a self-hosted agent in {BOOTSTRAP_POOL}. You can use an existing Mac or Linux host. "
+        "Under the agent's OS user, sign Azure CLI into the target tenant and check that the Snowflake CLI connection selects ACCOUNTADMIN."
     )
     print(
-        f"Project agent pools: {ado.base}/_settings/agentqueues\nLinux agent installation: {AGENT_GUIDE}"
+        f"Project agent pools: {ado.base}/_settings/agentqueues\n"
+        f"macOS agent instructions: {AGENT_DOCS}/osx-agent?view=azure-devops\n"
+        f"Linux agent instructions: {AGENT_DOCS}/linux-agent?view=azure-devops"
     )
     return False
 

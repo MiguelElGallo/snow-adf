@@ -50,13 +50,13 @@ cd snow-adf-private
 
 ## Select and inspect a dedicated folder
 
-From the reviewed private checkout, run the definitions-only wizard. Replace the organization and project, and set `repo` to the Azure Repos repository name.
+From the reviewed private checkout, use Python 3.11 or later and Azure CLI signed in to the tenant for the private Azure DevOps project. Your Azure DevOps identity needs to read the repository and inspect or create folders and definitions. Definitions-only mode uses the base `az rest` command and Python's standard library. The factory, Snowflake connection, private settings and administrative agent are needed later for a full installation.
 
 ```bash
 org='https://dev.azure.com/<organization>'
 project='<private project>'
 repo='snow-adf'
-uv run scripts/setup.py --organization "$org" --project "$project" \
+python3 scripts/setup.py --organization "$org" --project "$project" \
   --repository "$repo" --definitions-only
 ```
 
@@ -85,14 +85,13 @@ Set `folder` to the path you selected. This command checks the exact three defin
 
 ```bash
 folder='\Snow ADF'
-uv run scripts/register.py --organization "$org" --project "$project" \
+python3 scripts/register.py --organization "$org" --project "$project" \
   --repository "$repo" --folder "$folder" --definitions-only --verify-existing
 ```
 
-For each definition, you can also read a single ID from its GUI URL or the enrollment output and inspect its binding. The Azure CLI examples use the `azure-devops` extension. [Azure DevOps CLI setup](https://learn.microsoft.com/en-us/azure/devops/cli/?view=azure-devops)
+For each definition, you can also read an ID from its GUI URL or the enrollment output and inspect its binding with `az pipelines show`. These manual `az pipelines` commands use the `azure-devops` extension. If needed, install it on the workstation with `az extension add --name azure-devops`. [Azure DevOps CLI setup](https://learn.microsoft.com/en-us/azure/devops/cli/?view=azure-devops)
 
 ```bash
-az extension add --name azure-devops
 az pipelines show --organization "$org" --project "$project" --id '<definition ID>' \
   --query '{id:id,name:name,folder:path,repository:repository.name,yaml:process.yamlFilename}' -o yaml
 ```
@@ -114,7 +113,7 @@ az pipelines folder list --organization "$org" --project "$project" \
 az pipelines folder create --organization "$org" --project "$project" --path "$folder"
 ```
 
-In Bash, set the shared options and run each creation once. The existing private repository supplies the YAML and `--skip-first-run true` keeps registration separate from execution. [Azure CLI pipeline creation](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-create)
+In Bash on macOS or Linux, set the shared options and run each creation once. Keep the folder reserved for this enrollment while creating the three definitions. The existing private repository supplies the YAML and `--skip-first-run true` keeps registration separate from execution. [Azure CLI pipeline creation](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-create)
 
 ```bash
 common=(--organization "$org" --project "$project" --folder-path "$folder"
@@ -130,13 +129,17 @@ If a create command loses its response, inspect the folder and the returned defi
 
 ## Authorize these definitions for deployment
 
-To turn a definitions-only enrollment into an installation, start the full wizard using the same folder and repository. It prompts for the eight installation values and previews the named identities before asking for approval to save the private file and configure the project. Its default file is `~/.config/snow-adf/installation.yml`.
+To turn a definitions-only enrollment into an installation, start the full wizard using the same folder and repository. It prompts for eight installation values, including the two identity names, then reads existing objects in Azure and Entra. Approving the private file write, registering project resources, queueing a read-only bootstrap preview and applying the cloud changes are separate decisions. The default private file is `~/.config/snow-adf/installation.yml`. This command uses `uv` to supply the pinned YAML parser.
 
 ```bash
 uv run scripts/setup.py --organization "$org" --project "$project" \
   --repository "$repo" --folder "$folder"
 ```
 
-After approving registration, check **Pipelines → Library → snow-adf → Pipeline permissions**. The allowed list contains exactly the three verified IDs. Check **Project settings → Agent pools → snow-adf-bootstrap → Pipeline permissions**. Only `snow-adf-bootstrap` can use the administrative pool. The protected queue admits `refs/heads/main`. Configure required reviewers and push restrictions separately in the private repository's branch policies.
+After approving registration, check **Pipelines → Library → snow-adf → Pipeline permissions**. The recorded list contains the three verified IDs. The group holds non-secret project configuration. Azure DevOps applies protected-resource controls to secret variables in a group. Keep credentials in the appropriate service's credential store. [Azure Pipelines variable groups](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/variable-groups?view=azure-devops)
 
-After a successful bootstrap apply, open **Project settings → Service connections → sc-snow-adf-deploy → Pipeline permissions**. The allowed definitions are `snow-adf-deploy` and `snow-adf-smoke`. Keep access to these resources restricted to their allowed IDs. The wizard reports an existing all-pipelines or unexpected extra grant so its administrator can review it. [Continue with the administrative agent and first release](../tutorials/deploy-and-run.md#attach-the-administrative-agent-and-preview)
+Open **Project settings → Agent pools → snow-adf-bootstrap → Security → Pipeline permissions**. Verify that only the bootstrap YAML definition is authorized on this project's queue. The pool belongs to the organization. Its administrator should also review the **User** and **Administrator** roles and any classic pipelines that can use the pool. The YAML pipeline allowlist applies to this project queue. The server-side branch check admits `refs/heads/main`. The private repository's branch policies determine who can push and whose approval a pull request needs. [Azure Pipelines pool security](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops#set-pipeline-permissions-for-an-individual-agent-pool)
+
+After a successful bootstrap apply, open **Project settings → Service connections → sc-snow-adf-deploy → More actions (⋯) → Security → Pipeline permissions**. The authorized YAML definitions are `snow-adf-deploy` and `snow-adf-smoke`. An all-pipelines or unexpected extra grant stops setup for review. Full registration also stops when the existing configuration identifies a different installation. [Continue with the administrative agent and first release](../tutorials/deploy-and-run.md#attach-the-administrative-agent-and-preview)
+
+On both the project queue and the service connection, open **Approvals and checks** and confirm that **Branch control** is enabled for `refs/heads/main`. Setup accepts a matching check even when it is disabled. [Verify branch controls and repository policies](identity-access.md#agree-on-access-with-the-administrators)

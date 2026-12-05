@@ -1,20 +1,22 @@
 # Grant and verify identity access
 
-Use this guide to review the permissions for one installation on Azure public cloud. You need the subscription, resource group and name of an existing classic Azure Data Factory. The deployment operator can run every **Read** check below. A **Change** block shows what the approved `snow-adf-bootstrap` pipeline runs when an object is missing. To apply those changes, queue that pipeline with `phase=complete`. [Deploy and run a pipeline](../tutorials/deploy-and-run.md)
+Use the subscription, resource group and name of your existing classic Azure Data Factory to review one installation on Azure public cloud. Run each **Read** check as someone who can inspect that service. The **Change** blocks show commands used by the administrative pipeline. To apply the setup you have reviewed, queue `snow-adf-bootstrap` with `phase=complete`. [Deploy and run a pipeline](../tutorials/deploy-and-run.md)
 
 ## Agree on access with the administrators
 
 | Who or what | Access to grant |
 | --- | --- |
-| Azure bootstrap operator | Read the factory, identities, role definitions and the principals’ assignments across the subscription, including inherited assignments. Managed Identity Contributor in the factory’s resource group covers creation of the two identities and their federated credentials. RBAC setup also needs `Microsoft.Authorization/roleDefinitions/write` at that group and `Microsoft.Authorization/roleAssignments/write` at the two assignment scopes below. Subscription-level `Microsoft.ManagedIdentity/register/action` is needed only if the provider is unregistered. [Built-in identity roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/identity#managed-identity-contributor) |
+| Azure bootstrap operator | Read the factory, identities, role definitions, provider registration and assignments to the two principals in the selected subscription. Managed Identity Contributor in the factory’s resource group covers creation of both identities and their federated credentials. Creating the custom role also needs `Microsoft.Authorization/roleDefinitions/write` at that group. Granting the CI and runtime roles needs `Microsoft.Authorization/roleAssignments/write` on the CI identity and the factory, respectively. Registering an unregistered provider needs `Microsoft.ManagedIdentity/register/action` at subscription scope. [Built-in identity roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/identity#managed-identity-contributor) |
 | Entra tenant administrator | Allow the operator to look up app registrations and service principals. If the Snowflake enterprise application is missing, a principal permitted to create service principals in this tenant must perform that part of bootstrap. Microsoft lists Cloud Application Administrator and Application Administrator for this operation. Azure subscription ownership and Entra directory permissions are separate grants. |
-| Azure DevOps administrator | Allow the enrollment operator to read the private source repository, create GUI folders and definitions, and manage the Library group, administrative pool, queue and their pipeline permissions. Give the bootstrap operator permission to create or verify the project service connection, its branch check and its authorized pipelines. [Enroll the definitions](enroll-pipelines.md) |
-| Snowflake bootstrap administrator | Make an `ACCOUNTADMIN` Snowflake CLI connection available to the OS user of the dedicated `snow-adf-bootstrap` agent. The same agent needs the operator’s tenant-scoped Azure CLI session. Use a reviewed `main` commit for the administrative job. |
-| Release identity | Azure Reader on **its own identity resource** lets the `AzureCLI@2` job select the subscription. Authorize only `snow-adf-deploy` and `snow-adf-smoke` on the federated service connection. In Snowflake the `<database>_CI` service user receives `<database>_OWNER` for DCM and `<database>_CALLER` for smoke tests. |
-| Runtime identity | The factory-scoped custom role permits starting **any pipeline in that factory** and reading a run by ID. Its federated credential accepts the designated Snowflake secret. The runtime has no Azure DevOps role or Snowflake login. |
+| Azure DevOps administrator | Allow the enrollment operator to read the private repository, create GUI definitions and folders, and manage the project Library group and its pipeline permissions. Full enrollment can create an **organization agent pool** and its **project queue**. It sets the queue’s pipeline permissions and branch check. The bootstrap operator also needs to create or verify the project service connection, its branch check and its authorized pipelines, and add the runtime client ID to the Library group. [Enroll the definitions](enroll-pipelines.md) |
+| Snowflake bootstrap administrator | Configure an unattended Snowflake CLI connection for the OS user running the `snow-adf-bootstrap` agent. Its session must open on the selected account with `CURRENT_ROLE() = 'ACCOUNTADMIN'`, including for preview. The same agent user needs Azure CLI access to the target tenant, subscription and Azure DevOps project. Use a reviewed `main` commit for the administrative job. |
+| Release identity | Azure Reader on **its own identity resource** lets the `AzureCLI@2` job select the subscription. Authorize `snow-adf-deploy` and `snow-adf-smoke` on the federated service connection. In Snowflake the `<database>_CI` service user receives `<database>_OWNER` for DCM and `<database>_CALLER` to call the procedures during smoke tests. The smoke job starts a pipeline through Snowflake using the runtime identity’s factory access. |
+| Runtime identity | Assign the custom role on the single factory. The role permits starting **any pipeline in that factory** and reading a run by ID. Its federated credential trusts the designated Snowflake secret. Azure RBAC enforces the boundary on the subscription, resource group and factory supplied to SQL. Giving this identity equivalent rights elsewhere would extend the set of factories a caller could address. |
 | SQL caller | A Snowflake administrator grants `<database>_CALLER` to the caller’s user or role. It includes warehouse, database, schema and public procedure usage. The caller uses their normal Snowflake login. |
 
-The private agent queue is authorized for bootstrap alone. The three product definitions can read the installation variable group. The service connection and administrative queue are restricted to `refs/heads/main`. Configure the repository’s branch policies if the project requires pull-request approval. [Azure custom role permissions](https://learn.microsoft.com/en-us/azure/role-based-access-control/custom-roles) · [Microsoft Entra enterprise applications](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/create-service-principal-cross-tenant)
+**Read the Azure DevOps controls.** In **Project settings → Agent pools → snow-adf-bootstrap → Security**, expect only the bootstrap definition under **Pipeline permissions**. This list controls YAML pipelines. If your project allows classic Azure DevOps pipelines, also review who has the pool’s **User** role. In **Project settings → Service connections → sc-snow-adf-deploy → More actions → Security**, expect only deploy and smoke under **Pipeline permissions**. [Azure Pipelines resource permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops) · [Agent pool permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/pools-queues?view=azure-devops#security)
+
+Open **Approvals and checks** on each resource and confirm that **Branch control** is enabled and allows only `refs/heads/main`. Setup reuses an existing check when its allowed branch matches, even if an administrator has disabled it. For required pull-request reviews, configure the private repository’s `main` branch policies separately. The supplied branch check selects the branch by name and leaves the branch-protection option off. [Azure DevOps resource checks](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals?view=azure-devops#branch-control) · [Azure Repos branch policies](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)
 
 ## Check the tenant and factory
 
@@ -145,7 +147,7 @@ runtime_principal='<runtime principal ID>'
 reader='acdd72a7-3385-48ef-bd42-f606fba81ae7'
 ```
 
-**Read.** Examine the custom role definition at the resource group and all visible assignments to each principal, including inherited assignments. Bootstrap reuses an exact match and stops on unexpected assignments. The expected rows are Reader on `ci_id` for CI and the custom role on `factory_id` for runtime.
+**Read.** Examine the custom role at the resource group and the assignments made directly to each principal that the operator can see in the selected subscription. Expect Reader on `ci_id` for CI and the custom role on `factory_id` for runtime, both with an empty condition. Bootstrap stops if this inventory contains an unexpected role, condition or scope.
 
 ```bash
 az role definition list --scope "$group_id" --custom-role-only true --subscription "$sub" \
@@ -153,9 +155,11 @@ az role definition list --scope "$group_id" --custom-role-only true --subscripti
 for principal in "$ci_principal" "$runtime_principal"; do
   az role assignment list --all --include-inherited --assignee-object-id "$principal" \
     --fill-principal-name false --fill-role-definition-name false --subscription "$sub" \
-    --query '[].{principal:principalId,role:roleDefinitionId,scope:scope}' -o json
+    --query '[].{principal:principalId,role:roleDefinitionId,scope:scope,condition:condition}' -o json
 done
 ```
+
+For an effective-access review, ask the Azure administrator to check group memberships, management-group grants and any other subscriptions where these identities have access. At a particular resource, open **Access control (IAM) → Check access** and select the managed identity. The subscription query above omits group memberships and cannot establish tenant-wide exclusivity. [List Azure role assignments](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-list-cli) · [Check access to an Azure resource](https://learn.microsoft.com/en-us/azure/role-based-access-control/check-access)
 
 **Change.** When the role definition is missing, bootstrap creates it with the resource group as its only **assignable scope**. The permission file contains exactly `Microsoft.DataFactory/factories/pipelines/createrun/action` and `Microsoft.DataFactory/factories/pipelineruns/read`. This command defines the role. The assignments below grant access. [Role permission file](https://github.com/MiguelElGallo/snow-adf/blob/main/infra/runtime-role.json)
 
@@ -211,7 +215,7 @@ DESC SECRET API.ADF_IDENTITY
              "workload_identity_federation_subject" AS SUBJECT FROM $1;
 ```
 
-**Read.** List both identities’ federated credentials. An empty list indicates a credential to create. An existing credential must match its expected name and all three claims. Bootstrap stops if an identity contains an additional credential.
+**Read.** List both identities’ federated credentials. An empty list indicates a credential to create. Compare each stored issuer and subject to its source above and check the audience below. The bootstrap preview displays stored claims. The apply phase verifies the issuer and subject from their issuing services and stops on conflicting or additional credentials.
 
 ```bash
 for name in "$ci" "$runtime"; do

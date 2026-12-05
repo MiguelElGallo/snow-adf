@@ -11,6 +11,17 @@ from scripts import operator_log, setup
 
 
 class OperatorSetupTests(unittest.TestCase):
+    def test_agent_help_lists_both_platforms_and_an_online_mac_is_ready(self):
+        ado = Mock(base="https://dev.azure.com/example/project")
+        pool = {"value": [{"id": 9, "name": setup.BOOTSTRAP_POOL}]}
+        mac = {"name": "admin-mac", "enabled": True, "status": "online"}
+        ado.request.side_effect = [pool, {"value": []}, pool, {"value": [mac]}]
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(setup.readiness(ado))
+            self.assertTrue(setup.readiness(ado))
+        for expected in ("osx-agent", "linux-agent", "ACCOUNTADMIN", "admin-mac"):
+            self.assertIn(expected, output.getvalue())
+
     def test_exact_arguments_remain_copyable_and_graph_filter_is_readable(self):
         args = ["az", "ad", "sp", "list", "--filter", "displayName eq 'Data Ops'"]
         display = operator_log.format_command(args)

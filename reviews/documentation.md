@@ -1,5 +1,7 @@
 # Documentation review
 
+This was the review for the first public release. It missed a Linux-only prerequisite in the bootstrap tutorial. The [subsequent evidence audit](documentation-audit.md) records the correction, the native macOS job and the checks repeated against the published guides.
+
 The documentation began after the hosted DCM deployment, its empty follow-up plan, and two caller-role checks against the separate classic Data Factory fixture. One ADF run succeeded with a single filename. Another returned an intentional failure with two filenames and nested parameters. Azure Resource Manager confirmed the same run IDs and outcomes. A subsequent hosted check read the failed run again without starting another run.
 
 The site has two tutorials, four how-to guides, two reference pages, an explanation and a landing page. The reviews use Diátaxis to distinguish the reader's purpose and FastAPI's tutorial style to pair runnable examples with expected results. [Diátaxis](https://diataxis.fr/) · [FastAPI tutorial](https://fastapi.tiangolo.com/tutorial/first-steps/)
