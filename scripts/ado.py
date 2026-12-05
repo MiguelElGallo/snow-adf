@@ -4,7 +4,9 @@ import json
 import os
 import subprocess
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if __package__:
     from .operator_log import announce
@@ -199,12 +201,99 @@ class DevOps:
             purpose=f"Require refs/heads/main in the server-side policy protecting {name}.",
         )
 
-    def definition(self, name: str) -> dict:
-        matches = self.request("build/definitions?name=" + quote(name, safe=""))[
-            "value"
+    def list_items(
+        self, route: str, *, version: str = "7.1", purpose: str
+    ) -> list[dict]:
+        """Read every Azure DevOps page, including continuation tokens in HTTP headers."""
+        url = (
+            self.base
+            + "/_apis/"
+            + route
+            + ("&" if "?" in route else "?")
+            + urlencode({"api-version": version})
+        )
+        announce(
+            [
+                "az",
+                "rest",
+                "--method",
+                "get",
+                "--resource",
+                DEVOPS_RESOURCE,
+                "--url",
+                url,
+            ],
+            f"{purpose} Equivalent CLI for the first page is shown below. The script follows continuation headers using the same signed-in identity.",
+        )
+        token = subprocess.run(
+            [
+                "az",
+                "account",
+                "get-access-token",
+                "--resource",
+                DEVOPS_RESOURCE,
+                "--query",
+                "accessToken",
+                "-o",
+                "tsv",
+                "--only-show-errors",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+        class NoRedirect(HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
+        pages = build_opener(NoRedirect())
+        items = []
+        seen = set()
+        next_page = url
+        while True:
+            request = Request(
+                next_page,
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept": "application/json",
+                    "X-TFS-FedAuthRedirect": "Suppress",
+                },
+            )
+            try:
+                with pages.open(request, timeout=30) as response:
+                    items.extend(json.load(response)["value"])
+                    continuation = response.headers.get("x-ms-continuationtoken")
+            except HTTPError as error:
+                raise RuntimeError(
+                    f"Azure DevOps inventory request returned HTTP {error.code}"
+                ) from None
+            if not continuation:
+                return items
+            if continuation in seen:
+                raise ValueError(
+                    "Azure DevOps repeated a pagination token; the folder inventory is incomplete"
+                )
+            seen.add(continuation)
+            print(
+                f"[READ ONLY] Reading the next Azure DevOps inventory page ({len(items)} items so far).",
+                flush=True,
+            )
+            next_page = url + "&" + urlencode({"continuationToken": continuation})
+
+    def definition(self, name: str, *, folder: str) -> dict:
+        route = "build/definitions?" + urlencode({"name": name, "path": folder})
+        matches = [
+            item
+            for item in self.list_items(
+                route, purpose=f"Find pipeline {name} in GUI folder {folder}."
+            )
+            if item["name"] == name and item["path"].casefold() == folder.casefold()
         ]
-        if len(matches) != 1 or matches[0]["name"] != name:
-            raise ValueError(f"Expected exactly one registered pipeline named {name}")
+        if len(matches) != 1:
+            raise ValueError(
+                f"Expected exactly one registered pipeline {name} in folder {folder}"
+            )
         return self.request(f"build/definitions/{matches[0]['id']}")
 
     def group(self) -> dict:

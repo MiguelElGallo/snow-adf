@@ -208,10 +208,20 @@ def main() -> None:
             f"Sign the administrative CLI into tenant {account['tenantId']} before configuring the enterprise application"
         )
     os.environ["AZURE_TENANT_ID"] = account["tenantId"]
-    bootstrap = ado.definition("snow-adf-bootstrap")
-    if str(bootstrap["id"]) != os.environ["SYSTEM_DEFINITIONID"]:
+    bootstrap_id = int(os.environ["SYSTEM_DEFINITIONID"])
+    bootstrap = ado.request(
+        f"build/definitions/{bootstrap_id}",
+        purpose="Find the current bootstrap definition, its repository and its GUI folder.",
+    )
+    if (
+        bootstrap.get("name") != "snow-adf-bootstrap"
+        or bootstrap["process"]["yamlFilename"].lstrip("/") != ".ado/bootstrap.yml"
+    ):
         raise ValueError("Use the registered snow-adf-bootstrap pipeline")
-    release = [ado.definition(f"snow-adf-{name}") for name in ("deploy", "smoke")]
+    release = [
+        ado.definition(f"snow-adf-{name}", folder=bootstrap["path"])
+        for name in ("deploy", "smoke")
+    ]
     if any(
         d["repository"]["id"] != bootstrap["repository"]["id"]
         or d["process"]["yamlFilename"].lstrip("/") != f".ado/{name}.yml"

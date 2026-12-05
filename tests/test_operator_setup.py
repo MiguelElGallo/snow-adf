@@ -71,12 +71,17 @@ class OperatorSetupTests(unittest.TestCase):
                 "https://dev.azure.com/example",
                 "--project",
                 "test",
+                "--folder",
+                r"\Snow ADF",
                 "--settings",
                 str(path),
             ]
             settings = dict.fromkeys(setup.FIELDS, "example")
             with (
                 patch.object(setup.sys, "argv", args),
+                patch.object(
+                    setup, "select_folder", return_value=(r"\Snow ADF", False)
+                ),
                 patch.object(setup, "collect_settings", return_value=settings),
                 patch.object(setup, "preview_directory"),
                 patch.object(setup.subprocess, "run") as process,
@@ -131,16 +136,149 @@ class OperatorSetupTests(unittest.TestCase):
         )
 
     def test_failed_or_unpinned_preview_prevents_mutating_phase(self):
-        client = Mock()
+        client = setup.DevOps("https://dev.azure.com/org", "project")
         source = (12, "0" * 40)
         with (
             patch.object(setup, "confirm", side_effect=[False, True]),
             patch.object(setup, "bound_source", return_value=source),
             patch.object(setup, "wait_for_agent", return_value=True),
+            contextlib.redirect_stdout(io.StringIO()),
             patch.object(
                 setup, "queue_and_wait", side_effect=RuntimeError("failed preview")
             ) as queue,
             self.assertRaisesRegex(RuntimeError, "failed preview"),
         ):
-            setup.enroll_and_queue(client, "repo", {}, Path("example.json"))
+            setup.enroll_and_queue(
+                client, "repo", r"\Snow ADF", False, {}, Path("example.json")
+            )
         queue.assert_called_once_with(client, *source, "preview")
+
+    def test_folder_prompt_displays_exact_gui_path_source_mapping_and_count(self):
+        state = Mock(
+            exists=True, children=[], definitions=[], managed=False, empty=True
+        )
+        client = Mock()
+        with (
+            patch.object(setup, "ask", return_value="Data Platform/Snow ADF") as ask,
+            patch.object(setup, "inspect_folder", return_value=state) as inspect,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            folder, managed = setup.select_folder(client, "repo", None)
+        self.assertEqual(folder, r"\Data Platform\Snow ADF")
+        self.assertFalse(managed)
+        ask.assert_called_once_with("Azure Pipelines GUI folder", r"\Snow ADF")
+        inspect.assert_called_once_with(client, folder, "repo")
+        transcript = output.getvalue()
+        self.assertIn("exists and is empty", transcript)
+        self.assertIn("would create 3 definitions", transcript)
+        self.assertLess(
+            transcript.index("exists and is empty"),
+            transcript.index("/.ado/bootstrap.yml"),
+        )
+
+    def test_missing_folder_defers_definition_count_until_enrollment_checks_empty(self):
+        state = Mock(
+            exists=False, children=[], definitions=[], managed=False, empty=False
+        )
+        with (
+            patch.object(setup, "inspect_folder", return_value=state),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            _, managed = setup.select_folder(Mock(), "repo", r"\Example")
+        self.assertFalse(managed)
+        self.assertIn("creates the folder and verifies it is empty", output.getvalue())
+        self.assertNotIn("/.ado/bootstrap.yml", output.getvalue())
+        self.assertNotIn("create 3", output.getvalue())
+
+    def test_occupied_folder_stops_before_prompting_for_identity_or_registering(self):
+        path = r"\Data Platform\Snow ADF"
+        state = Mock(
+            exists=True,
+            children=[path + r"\Reports"],
+            definitions=[{"name": "unrelated", "id": 9}],
+            managed=False,
+            empty=False,
+        )
+        with (
+            patch.object(
+                setup.sys,
+                "argv",
+                [
+                    "setup.py",
+                    "--organization",
+                    "https://dev.azure.com/org",
+                    "--project",
+                    "test",
+                    "--folder",
+                    path,
+                ],
+            ),
+            patch.object(setup, "inspect_folder", return_value=state),
+            patch.object(setup, "collect_settings") as collect,
+            patch.object(setup.subprocess, "run") as process,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+            self.assertRaisesRegex(ValueError, "is occupied"),
+        ):
+            setup.main()
+        collect.assert_not_called()
+        process.assert_not_called()
+        self.assertIn("Existing pipeline: unrelated", output.getvalue())
+        self.assertIn("Existing subfolder", output.getvalue())
+        self.assertNotIn("/.ado/bootstrap.yml", output.getvalue())
+
+    def test_managed_definitions_only_requires_explicit_verify_mode_and_no_settings(
+        self,
+    ):
+        path = r"\Data Platform\Snow ADF"
+        state = Mock(
+            exists=True,
+            children=[],
+            definitions=[{}, {}, {}],
+            managed=True,
+            empty=False,
+        )
+        with (
+            patch.object(
+                setup.sys,
+                "argv",
+                [
+                    "setup.py",
+                    "--organization",
+                    "https://dev.azure.com/org",
+                    "--project",
+                    "test",
+                    "--folder",
+                    path,
+                    "--definitions-only",
+                ],
+            ),
+            patch.object(setup, "inspect_folder", return_value=state),
+            patch.object(setup, "collect_settings") as collect,
+            patch.object(setup.subprocess, "run") as process,
+            patch.object(setup, "confirm", return_value=True),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+            contextlib.redirect_stderr(io.StringIO()) as trace,
+        ):
+            setup.main()
+        collect.assert_not_called()
+        args = process.call_args.args[0]
+        self.assertIn("--verify-existing", args)
+        self.assertIn("--definitions-only", args)
+        self.assertNotIn("--settings", args)
+        self.assertEqual(args[args.index("--folder") + 1], path)
+        self.assertIn("create zero", output.getvalue())
+        self.assertIn("[READ ONLY]", trace.getvalue())
+
+    def test_queue_rejects_an_identically_named_definition_from_another_folder(self):
+        client = Mock()
+        folder = r"\Data Platform\Snow ADF"
+        client.definition.return_value = {
+            "id": 3,
+            "path": r"\Another",
+            "repository": {"name": "repo", "id": "abc"},
+            "process": {"yamlFilename": "/.ado/bootstrap.yml"},
+        }
+        with self.assertRaisesRegex(ValueError, "different source"):
+            setup.bound_source(client, "repo", folder, {})
+        client.definition.assert_called_once_with("snow-adf-bootstrap", folder=folder)
+        client.group.assert_not_called()

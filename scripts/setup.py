@@ -16,12 +16,14 @@ if __package__:
     from .ado import BOOTSTRAP_POOL, DevOps, az
     from .azure_setup import CI_DEFAULT, RUNTIME_DEFAULT
     from .bootstrap import AUDIENCE_APP, audience_application
-    from .operator_log import announce
+    from .operator_log import announce, format_command
+    from .pipeline_folders import PRODUCT_PIPELINES, inspect_folder, normalize_folder
 else:
     from ado import BOOTSTRAP_POOL, DevOps, az
     from azure_setup import CI_DEFAULT, RUNTIME_DEFAULT
     from bootstrap import AUDIENCE_APP, audience_application
-    from operator_log import announce
+    from operator_log import announce, format_command
+    from pipeline_folders import PRODUCT_PIPELINES, inspect_folder, normalize_folder
 
 SCRIPTS = Path(__file__).resolve().parent
 AGENT_GUIDE = "https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/linux-agent?view=azure-devops"
@@ -53,6 +55,53 @@ def ask(label: str, default: str = "") -> str:
 
 def confirm(question: str) -> bool:
     return input(f"{question} [y/N] ").strip().lower() in {"y", "yes"}
+
+
+def select_folder(
+    ado: DevOps, repository: str, supplied: str | None
+) -> tuple[str, bool]:
+    choice = (
+        supplied
+        if supplied is not None
+        else ask("Azure Pipelines GUI folder", r"\Snow ADF")
+    )
+    folder = normalize_folder(choice)
+    print(f"Azure Pipelines GUI folder: {folder}\nAzure Repos source: {repository}")
+    print(
+        f"To view the folder in Azure DevOps, open Pipelines and select All: {ado.base}/_build?view=folders"
+    )
+    state = inspect_folder(ado, folder, repository)
+    if state.managed:
+        print(
+            f"The folder already contains exactly {len(state.definitions)} matching definitions from {repository}. Enrollment will verify these existing definitions and create zero."
+        )
+    elif state.children or state.definitions:
+        print(
+            f"The selected folder has {len(state.definitions)} direct definitions and {len(state.children)} subfolders."
+        )
+        for item in state.definitions:
+            print(f"  Existing pipeline: {item['name']} (ID {item['id']})")
+        for child in state.children:
+            print(f"  Existing subfolder: {child}")
+        raise ValueError(
+            f"{folder} is occupied. Enrollment stopped before any changes. Choose an empty or new folder."
+        )
+    elif state.empty:
+        print(
+            f"{folder} exists and is empty. Enrollment would create {len(PRODUCT_PIPELINES)} definitions there."
+        )
+    elif not state.exists:
+        print(
+            f"{folder} does not exist. If approved, enrollment first creates the folder and verifies it is empty, then lists the definitions it will create."
+        )
+        return folder, False
+    else:
+        raise ValueError(
+            "The service could not confirm an empty folder. Inspect the selected folder and retry."
+        )
+    for name, yaml_path in PRODUCT_PIPELINES.items():
+        print(f"  {name} -> {yaml_path}")
+    return folder, state.managed
 
 
 def load_settings(path: Path) -> dict[str, str]:
@@ -204,12 +253,13 @@ def wait_for_agent(ado: DevOps) -> bool:
 
 
 def bound_source(
-    ado: DevOps, repository: str, settings: dict[str, str]
+    ado: DevOps, repository: str, folder: str, settings: dict[str, str]
 ) -> tuple[int, str]:
-    definition = ado.definition("snow-adf-bootstrap")
+    definition = ado.definition("snow-adf-bootstrap", folder=folder)
     binding = definition["repository"]
     if (
-        binding["name"].casefold() != repository.casefold()
+        definition["path"].casefold() != folder.casefold()
+        or binding["name"].casefold() != repository.casefold()
         or definition["process"]["yamlFilename"].lstrip("/") != ".ado/bootstrap.yml"
     ):
         raise ValueError(
@@ -279,33 +329,50 @@ def queue_and_wait(ado: DevOps, definition: int, sha: str, phase: str) -> None:
     )
 
 
-def enroll_and_queue(
-    ado: DevOps, repository: str, settings: dict[str, str], path: Path
+def confirm_registration(
+    ado: DevOps, repository: str, folder: str, managed: bool, path: Path | None
 ) -> None:
-    if confirm(
-        f"Register or verify the three YAML pipelines, variable group and restricted administrative agent pool in {ado.base}?"
-    ):
-        args = [
-            sys.executable,
-            str(SCRIPTS / "register.py"),
-            "--organization",
-            ado.org,
-            "--project",
-            ado.project,
-            "--repository",
-            repository,
-            "--settings",
-            str(path),
-        ]
-        announce(
-            args,
-            "Enroll the Azure DevOps resources needed to run bootstrap, release and smoke.",
-            write=True,
-        )
+    args = [
+        sys.executable,
+        str(SCRIPTS / "register.py"),
+        "--organization",
+        ado.org,
+        "--project",
+        ado.project,
+        "--repository",
+        repository,
+        "--folder",
+        folder,
+    ]
+    if managed:
+        args.append("--verify-existing")
+        purpose = f"Verify the existing {len(PRODUCT_PIPELINES)} Azure Pipelines definitions in {folder}."
+    else:
+        purpose = f"Prepare {folder}, confirm it is empty, then list and register the product definitions."
+    if path is None:
+        args.append("--definitions-only")
+        purpose += " Queuing a run is a separate manual action."
+    else:
+        args.extend(["--settings", str(path)])
+        purpose += " Configure the shared variable group and restricted administrative pool for this installation."
+    print(f"{purpose}\n  $ {format_command(args)}")
+    if confirm("Proceed with this operation?"):
+        announce(args, purpose, write=path is not None or not managed)
         subprocess.run(args, check=True)
+
+
+def enroll_and_queue(
+    ado: DevOps,
+    repository: str,
+    folder: str,
+    managed: bool,
+    settings: dict[str, str],
+    path: Path,
+) -> None:
+    confirm_registration(ado, repository, folder, managed, path)
     if not confirm("Queue the read-only Azure DevOps bootstrap preview?"):
         return
-    definition, sha = bound_source(ado, repository, settings)
+    definition, sha = bound_source(ado, repository, folder, settings)
     if not wait_for_agent(ado):
         return
     queue_and_wait(ado, definition, sha, "preview")
@@ -320,7 +387,7 @@ def enroll_and_queue(
     if confirm(
         f"Apply the reviewed {phase} changes at commit {sha} through Azure DevOps?"
     ):
-        if bound_source(ado, repository, settings) != (definition, sha):
+        if bound_source(ado, repository, folder, settings) != (definition, sha):
             raise ValueError(
                 "The registered source or settings changed. Run a fresh preview."
             )
@@ -332,6 +399,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--organization", help="Azure DevOps organization URL")
     parser.add_argument("--project", help="Private Azure DevOps project")
+    parser.add_argument(
+        "--folder",
+        help=r"Azure Pipelines GUI folder, for example \Data Platform\Snow ADF",
+    )
+    parser.add_argument(
+        "--definitions-only",
+        action="store_true",
+        help="Register or verify only the GUI folder and its YAML pipeline definitions",
+    )
     parser.add_argument(
         "--repository",
         default="snow-adf",
@@ -347,6 +423,10 @@ def main() -> None:
         args.organization or ask("Azure DevOps organization URL"),
         args.project or ask("Private Azure DevOps project name"),
     )
+    folder, managed = select_folder(ado, args.repository, args.folder)
+    if args.definitions_only:
+        confirm_registration(ado, args.repository, folder, managed, None)
+        return
     path = args.settings.expanduser().absolute()
     previous = load_settings(path)
     print(
@@ -369,7 +449,7 @@ def main() -> None:
         save_settings(path, settings)
     else:
         print("Saved settings already match the preview.")
-    enroll_and_queue(ado, args.repository, settings, path)
+    enroll_and_queue(ado, args.repository, folder, managed, settings, path)
 
 
 if __name__ == "__main__":
