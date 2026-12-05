@@ -501,6 +501,33 @@
   
   
     <li class="md-nav__item">
+      <a href="./how-to/administrator-bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run the administrator bootstrap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="./how-to/identity-access/" class="md-nav__link">
         
   
@@ -892,7 +919,7 @@
 
 
 <h1 id="run-azure-data-factory-pipelines-from-snowflake">Run Azure Data Factory pipelines from Snowflake<a class="headerlink" href="#run-azure-data-factory-pipelines-from-snowflake" title="Permanent link">&para;</a></h1>
-<p>Use a SQL call to start an existing pipeline in classic Azure Data Factory. Pass the same JSON parameters the pipeline already accepts. Keep the returned run ID and use a second call to see whether the run is queued, running, or finished.</p>
+<p>Use <code>TRIGGER_PIPELINE</code> to start a published pipeline in classic Azure Data Factory (ADF). Pass it the same JSON parameters it accepts in ADF. Use the returned <code>runId</code> with <code>GET_PIPELINE_RUN</code> to see which pipeline ran, when it ran, and how it finished.</p>
 <h2 id="choose-your-starting-point">Choose your starting point<a class="headerlink" href="#choose-your-starting-point" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -904,25 +931,23 @@
 <tbody>
 <tr>
 <td><strong>Deploy the tool</strong></td>
-<td>Connect a private Azure DevOps project to Snowflake and an existing factory. Preview the changes, deploy the Python procedures with Snowflake Database Change Management (DCM), and verify the installation. <a href="tutorials/deploy-and-run/">Deploy and run</a></td>
+<td>Set up the two identities, deploy the Python procedures with Snowflake Database Change Management (DCM) in Azure DevOps, and make your first calls. You can install before the factory has any run history. <a href="tutorials/deploy-and-run/">Deploy and verify</a></td>
 </tr>
 <tr>
-<td><strong>Learn workload identity federation</strong></td>
-<td>Check a known run from SQL and follow the request through Snowflake, Microsoft Entra ID, and Azure Resource Manager. You can complete this tutorial with the caller role on an existing installation. <a href="tutorials/snowflake-wif/">Learn Snowflake WIF</a></td>
+<td><strong>Learn workload identity federation (WIF)</strong></td>
+<td>With an existing installation and a known run ID, read a run from SQL and follow the exchange between Snowflake, Microsoft Entra ID and Azure Resource Manager. Your operator can supply the run ID and the public trust settings. <a href="tutorials/snowflake-wif/">Learn Snowflake WIF</a></td>
 </tr>
 </tbody>
 </table>
-<p><a href="assets/federated-adf.png"><img alt="Azure DevOps deploys the procedures to Snowflake. A Snowflake procedure exchanges an assertion with Microsoft Entra ID, calls Azure Resource Manager with the resulting access token, and returns a Data Factory run ID or status." src="assets/federated-adf.png" /></a></p>
-<p>The release identity can deploy the procedures. The runtime identity can start and read runs at the designated factory. The SQL caller receives run metadata. <a href="explanation/federation/">Follow both trust relationships</a>.</p>
+<p><a href="assets/federated-adf.png"><img alt="The Azure DevOps release identity deploys Python procedures to Snowflake. At runtime a SQL call passes a pipeline’s parameters or a run ID. Snowflake exchanges its assertion with Entra for an ARM access token and returns the ADF run ID or status." src="assets/federated-adf.png" /></a></p>
+<p>Azure DevOps signs in to Snowflake using the release identity. A procedure uses a separate runtime identity to call Azure. Your Snowflake user receives the run metadata. <a href="explanation/federation/">How the two federated identities work</a></p>
 <h2 id="operate-an-installation">Operate an installation<a class="headerlink" href="#operate-an-installation" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="how-to/identity-access/">Set up and verify identities and access</a></li>
-<li><a href="how-to/enroll-pipelines/">Register the three Azure DevOps pipelines</a></li>
-<li><a href="how-to/troubleshoot/">Diagnose a failed deployment or run</a></li>
-<li><a href="reference/settings/">Look up installation settings</a></li>
-<li><a href="reference/procedures/">Check procedure signatures and return values</a></li>
+<li><a href="how-to/administrator-bootstrap/">Complete your administrator setup step</a> or <a href="how-to/identity-access/">look up the required identities and permissions</a>.</li>
+<li><a href="how-to/enroll-pipelines/">Enroll the two Azure DevOps pipelines</a> or <a href="reference/settings/">look up a configuration setting</a>.</li>
+<li><a href="reference/procedures/">Check SQL arguments and return values</a> or <a href="how-to/troubleshoot/">diagnose a failed run</a>.</li>
 </ul>
-<p>The repository includes the Python handlers, DCM definitions, and Azure Pipelines YAML. <a href="https://github.com/MiguelElGallo/snow-adf">Browse snow-adf on GitHub</a>.</p>
+<p>The repository contains the Python handlers, the DCM definitions and the Azure Pipelines YAML. Maintainers can publish these guides through a separate documentation pipeline. <a href="https://github.com/MiguelElGallo/snow-adf">Browse snow-adf on GitHub</a> · <a href="how-to/publish-docs/">Publish the documentation</a></p>
 
 
 

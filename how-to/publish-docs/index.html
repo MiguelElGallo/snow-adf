@@ -436,6 +436,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../administrator-bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run the administrator bootstrap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../identity-access/" class="md-nav__link">
         
   
@@ -587,10 +614,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#update-the-diagram" class="md-nav__link">
+  <a href="#export-the-diagrams" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Update the diagram
+        Export the diagrams
       </span>
     </span>
   </a>
@@ -598,10 +625,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#prepare-the-publishing-identity" class="md-nav__link">
+  <a href="#prepare-the-github-identity-and-agent" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Prepare the publishing identity
+        Prepare the GitHub identity and agent
       </span>
     </span>
   </a>
@@ -609,10 +636,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#publish-from-azure-pipelines" class="md-nav__link">
+  <a href="#register-the-publisher" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Publish from Azure Pipelines
+        Register the publisher
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#queue-and-verify-a-publication" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Queue and verify a publication
       </span>
     </span>
   </a>
@@ -887,10 +925,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#update-the-diagram" class="md-nav__link">
+  <a href="#export-the-diagrams" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Update the diagram
+        Export the diagrams
       </span>
     </span>
   </a>
@@ -898,10 +936,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#prepare-the-publishing-identity" class="md-nav__link">
+  <a href="#prepare-the-github-identity-and-agent" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Prepare the publishing identity
+        Prepare the GitHub identity and agent
       </span>
     </span>
   </a>
@@ -909,10 +947,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#publish-from-azure-pipelines" class="md-nav__link">
+  <a href="#register-the-publisher" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Publish from Azure Pipelines
+        Register the publisher
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#queue-and-verify-a-publication" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Queue and verify a publication
       </span>
     </span>
   </a>
@@ -940,36 +989,67 @@
 
 
 <h1 id="publish-the-documentation">Publish the documentation<a class="headerlink" href="#publish-the-documentation" title="Permanent link">&para;</a></h1>
-<p>The public project serves Zensical on GitHub Pages. Installing the Snowflake procedures in a private Azure DevOps project only needs the deployment and caller guides. This page is for maintainers who publish a documentation site.</p>
+<p>Maintainers can publish the Zensical guides to GitHub Pages from a dedicated Azure DevOps pipeline. Customers installing the stored procedures can go directly to the <a href="../../tutorials/deploy-and-run/">deployment tutorial</a>.</p>
 <h2 id="preview-a-change">Preview a change<a class="headerlink" href="#preview-a-change" title="Permanent link">&para;</a></h2>
-<p>Run the local preview from the repository root.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uvx<span class="w"> </span>--from<span class="w"> </span><span class="nv">zensical</span><span class="o">==</span><span class="m">0</span>.1.5<span class="w"> </span>zensical<span class="w"> </span>serve
+<p>From the repository root, build the site and start a local preview.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uvx<span class="w"> </span>--from<span class="w"> </span><span class="nv">zensical</span><span class="o">==</span><span class="m">0</span>.1.5<span class="w"> </span>zensical<span class="w"> </span>build<span class="w"> </span>--clean<span class="w"> </span>--strict
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>uvx<span class="w"> </span>--from<span class="w"> </span><span class="nv">zensical</span><span class="o">==</span><span class="m">0</span>.1.5<span class="w"> </span>zensical<span class="w"> </span>serve
 </code></pre></div>
-<p>Open the local address printed in the terminal. Check the two tutorials, follow a link to the public source, and view the federation diagram at a narrow screen width. The publishing job runs the same strict build shown below.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uvx<span class="w"> </span>--from<span class="w"> </span><span class="nv">zensical</span><span class="o">==</span><span class="m">0</span>.1.5<span class="w"> </span>zensical<span class="w"> </span>build<span class="w"> </span>--clean<span class="w"> </span>--strict
+<p>Open the address in the terminal. Follow both tutorials from the home page, open the repository link, and view the diagram at a narrow screen width.</p>
+<h2 id="export-the-diagrams">Export the diagrams<a class="headerlink" href="#export-the-diagrams" title="Permanent link">&para;</a></h2>
+<p>The federation overview and the procedure call diagram each have an editable HTML source. The guides display their PNGs. With Diagram Design installed and Playwright available in the active Python environment, run its geometry checker and exporter. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/federated-adf.html">Federation overview source</a> · <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/procedure-calls.html">Procedure diagram source</a> · <a href="https://github.com/cathrynlavery/diagram-design">Diagram Design installation</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>-m<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium<span class="w"> </span>--only-shell
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">(</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nb">set</span><span class="w"> </span>-e
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="k">for</span><span class="w"> </span>diagram<span class="w"> </span><span class="k">in</span><span class="w"> </span>federated-adf<span class="w"> </span>procedure-calls<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span>python<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.codex/skills/diagram-design/scripts/verify_geometry.py"</span><span class="w"> </span><span class="s2">"diagrams/</span><span class="nv">$diagram</span><span class="s2">.html"</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span>python<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.codex/skills/diagram-design/scripts/export_png.py"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="s2">"diagrams/</span><span class="nv">$diagram</span><span class="s2">.html"</span><span class="w"> </span><span class="s2">"docs/assets/</span><span class="nv">$diagram</span><span class="s2">.png"</span><span class="w"> </span><span class="m">2</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span><span class="k">done</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">)</span>
 </code></pre></div>
-<h2 id="update-the-diagram">Update the diagram<a class="headerlink" href="#update-the-diagram" title="Permanent link">&para;</a></h2>
-<p>Edit <code>diagrams/federated-adf.html</code> in the repository. It contains the accessible SVG and the project’s deep teal and blue palette. The site embeds the exported PNG. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/federated-adf.html">Editable diagram</a> · <a href="https://github.com/cathrynlavery/diagram-design">Diagram Design</a></p>
-<p>With the Diagram Design skill installed, run its exporter from a Python environment that has Playwright installed.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>python<span class="w"> </span>-m<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium<span class="w"> </span>--only-shell
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>python<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.codex/skills/diagram-design/scripts/export_png.py"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>diagrams/federated-adf.html<span class="w"> </span>docs/assets/federated-adf.png<span class="w"> </span><span class="m">2</span>
+<p>Review the exported labels and arrows, then commit each edited source with its PNG. <a href="../../assets/federated-adf.png">Federation overview PNG</a> · <a href="../../assets/procedure-calls.png">Procedure calls PNG</a></p>
+<h2 id="prepare-the-github-identity-and-agent">Prepare the GitHub identity and agent<a class="headerlink" href="#prepare-the-github-identity-and-agent" title="Permanent link">&para;</a></h2>
+<p>The publisher needs Git, GitHub CLI, Python 3.11 or later, and uv with <code>uvx</code>. Sign its GitHub identity into <code>gh</code> on a dedicated agent. An existing Pages site requires access to push <code>gh-pages</code> and read Pages settings. For a fine-grained credential, grant <strong>Contents write</strong> and <strong>Pages read</strong> on the one public repository. To let the first run enable Pages, the identity also needs authority to manage the site and <strong>Pages write</strong> and <strong>Administration write</strong>. <a href="https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site">GitHub Pages API permissions</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>auth<span class="w"> </span>status<span class="w"> </span>--hostname<span class="w"> </span>github.com
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>gh<span class="w"> </span>repo<span class="w"> </span>view<span class="w"> </span>OWNER/REPOSITORY<span class="w"> </span>--json<span class="w"> </span>nameWithOwner,visibility,defaultBranchRef
 </code></pre></div>
-<p>Commit the editable source and PNG together. <a href="../../assets/federated-adf.png">Download the current PNG</a></p>
-<h2 id="prepare-the-publishing-identity">Prepare the publishing identity<a class="headerlink" href="#prepare-the-publishing-identity" title="Permanent link">&para;</a></h2>
-<p>The manual Azure Pipelines job runs on the protected <code>snow-adf-bootstrap</code> pool. Bring a short-lived publisher agent online in that pool under a dedicated operating-system user. Leave the Azure/Snowflake bootstrap agent offline for this job. The publisher needs GitHub access and can run without either cloud administrator session. It needs Python 3.11 or later, Git, uv (including <code>uvx</code>), and the GitHub CLI. Give its GitHub identity <strong>Contents write</strong> on the documentation repository to publish the <code>gh-pages</code> branch, plus <strong>Pages read</strong> to verify its configuration. The first publication also needs <strong>Pages write</strong> and <strong>Administration write</strong> to enable the site. Subsequent publications can use the reduced permissions. The publisher accepts an authenticated <code>gh</code> session or a short-lived GitHub App installation token supplied to <code>gh</code> by the administrator. The Azure and Snowflake workload identities have a separate job and need no GitHub permissions. <a href="https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site">GitHub Pages API permissions</a></p>
-<p>On the agent, these commands read its GitHub session and the repository’s visibility.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gh<span class="w"> </span>auth<span class="w"> </span>status<span class="w"> </span>--hostname<span class="w"> </span>github.com
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>gh<span class="w"> </span>repo<span class="w"> </span>view<span class="w"> </span>OWNER/REPOSITORY<span class="w"> </span>--json<span class="w"> </span>nameWithOwner,visibility,defaultBranchRef
+<p>Substitute the public repository slug. Expect visibility <code>PUBLIC</code> and default branch <code>main</code>. For your own fork, update <code>repo_url</code>, <code>repo_name</code>, the matching project <code>site_url</code> in <code>zensical.toml</code>, and the links to the source repository.</p>
+<p>In <strong>Organization settings → Agent pools</strong>, create a self-hosted pool named <code>snow-adf-docs</code> with automatic project provisioning off. In the publishing project's <strong>Project settings → Agent pools</strong>, add this existing pool with open access off. Give the agent a dedicated operating-system account with its GitHub credential. A short-lived Linux container can host this agent. Keep Azure and Snowflake administrator credentials on the respective administrators’ workstations. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/pools-queues?view=azure-devops">Azure DevOps agent pools and project access</a></p>
+<h2 id="register-the-publisher">Register the publisher<a class="headerlink" href="#register-the-publisher" title="Permanent link">&para;</a></h2>
+<p>Use a separate GUI folder in the private project. With Azure CLI’s <code>azure-devops</code> extension installed, set the organization, project and repository. List the folders, then create the selected folder if it is missing.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">org</span><span class="o">=</span><span class="s1">'https://dev.azure.com/&lt;organization&gt;'</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">project</span><span class="o">=</span><span class="s1">'&lt;private project&gt;'</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nv">repo</span><span class="o">=</span><span class="s1">'&lt;private repository&gt;'</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nv">docs_folder</span><span class="o">=</span><span class="s1">'\Example Documentation'</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>az<span class="w"> </span>pipelines<span class="w"> </span>folder<span class="w"> </span>list<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--query<span class="w"> </span><span class="s1">'[].path'</span><span class="w"> </span>-o<span class="w"> </span>tsv
 </code></pre></div>
-<p>Substitute your public repository slug. Expect <code>PUBLIC</code> and <code>main</code>. For a fork, also set <code>repo_url</code> and the matching project <code>site_url</code> in <code>zensical.toml</code>, and update the documentation's source links.</p>
-<h2 id="publish-from-azure-pipelines">Publish from Azure Pipelines<a class="headerlink" href="#publish-from-azure-pipelines" title="Permanent link">&para;</a></h2>
+<p>When the list succeeded and the selected folder is missing, create the approved path.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>az<span class="w"> </span>pipelines<span class="w"> </span>folder<span class="w"> </span>create<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--path<span class="w"> </span><span class="s2">"</span><span class="nv">$docs_folder</span><span class="s2">"</span>
+</code></pre></div>
+<p>Read back the project folders and list the selected folder's definitions.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>az<span class="w"> </span>pipelines<span class="w"> </span>folder<span class="w"> </span>list<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--query<span class="w"> </span><span class="s1">'[].path'</span><span class="w"> </span>-o<span class="w"> </span>tsv
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>az<span class="w"> </span>pipelines<span class="w"> </span>list<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--folder-path<span class="w"> </span><span class="s2">"</span><span class="nv">$docs_folder</span><span class="s2">"</span><span class="w"> </span>-o<span class="w"> </span>table
+</code></pre></div>
+<p>For a new publisher in the empty folder, register the reviewed YAML and record the definition ID. On a subsequent publication, reuse its ID after checking the project, repository, branch and YAML in <strong>Pipelines → All</strong>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">DOCS_ID</span><span class="o">=</span><span class="k">$(</span>az<span class="w"> </span>pipelines<span class="w"> </span>create<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--repository<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">"</span><span class="w"> </span>--repository-type<span class="w"> </span>tfsgit<span class="w"> </span>--branch<span class="w"> </span>refs/heads/main<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--folder-path<span class="w"> </span><span class="s2">"</span><span class="nv">$docs_folder</span><span class="s2">"</span><span class="w"> </span>--name<span class="w"> </span>snow-adf-docs<span class="w"> </span>--yaml-path<span class="w"> </span>/.ado/publish-docs.yml<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--skip-first-run<span class="w"> </span><span class="nb">true</span><span class="w"> </span>--query<span class="w"> </span>id<span class="w"> </span>-o<span class="w"> </span>tsv<span class="k">)</span>
+</code></pre></div>
+<p>Under the project's <code>snow-adf-docs</code> agent pool, open <strong>Pipeline permissions</strong> and authorize only this definition. Under <strong>Approvals and checks</strong>, enable <strong>Branch control</strong> for <code>refs/heads/main</code>. Review the pool's human users, administrators, and project queues. Only trusted publisher maintainers should be able to run jobs with this agent's GitHub access. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/.ado/publish-docs.yml">Publisher pipeline source</a></p>
+<h2 id="queue-and-verify-a-publication">Queue and verify a publication<a class="headerlink" href="#queue-and-verify-a-publication" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Merge the reviewed documentation into the public repository’s <code>main</code> branch. Sync the same <code>docs/</code> files and <code>zensical.toml</code> into the private Azure Repos <code>main</code> that runs the deployment pipelines.</li>
-<li>In Azure DevOps, open <strong>Pipelines → snow-adf-bootstrap → Run pipeline</strong>. Select <code>main</code> and the <code>publish-docs</code> operation. The job compares the private release's documentation inputs with the public source and builds a temporary copy of the public documents.</li>
-<li>On first publication the job creates <code>gh-pages</code>, pushes the static files, and enables Pages on that branch. On later releases it verifies its ownership marker and pushes a regular commit. A conflicting Pages source or an unrelated branch requires a maintainer’s decision.</li>
-<li>Retire the publisher agent after the job. Open the job log. A successful publication reports byte-for-byte matches for the live home page, WIF tutorial and PNG. Follow the site link and use the repository control in the header to open the corresponding source. <a href="https://miguelelgallo.github.io/snow-adf/">Public site</a> · <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/.ado/bootstrap.yml">Publishing job</a></li>
+<li>Merge the reviewed guides into public <code>main</code>. Sync the same <code>docs/</code> files and <code>zensical.toml</code> to private Azure Repos <code>main</code>. Record the resulting private commit.</li>
+<li>Make the dedicated publisher agent available. In <strong>Pipelines → snow-adf-docs → Run pipeline</strong>, select <code>main</code>. To queue an exact private commit from the CLI, run the command below.</li>
+<li>The job compares both sets of documentation inputs and builds the public sources. On first publication it creates <code>gh-pages</code> and enables Pages. On subsequent runs it checks the site's ownership marker, <code>.snow-adf-site</code>, and pushes a regular commit.</li>
+<li>The job requests each published guide, the stylesheet and both PNGs and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. <a href="https://miguelelgallo.github.io/snow-adf/">Snow ADF guides</a> · <a href="https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run">Azure Pipelines CLI</a></li>
 </ol>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">PRIVATE_COMMIT</span><span class="o">=</span><span class="s1">'&lt;full commit from private main&gt;'</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>az<span class="w"> </span>pipelines<span class="w"> </span>run<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--id<span class="w"> </span><span class="s2">"</span><span class="nv">$DOCS_ID</span><span class="s2">"</span><span class="w"> </span>--branch<span class="w"> </span>main<span class="w"> </span>--commit-id<span class="w"> </span><span class="s2">"</span><span class="nv">$PRIVATE_COMMIT</span><span class="s2">"</span>
+</code></pre></div>
 
 
 

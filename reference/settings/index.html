@@ -434,6 +434,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../how-to/administrator-bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run the administrator bootstrap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../how-to/identity-access/" class="md-nav__link">
         
   
@@ -670,6 +697,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Installation file">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#installation-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Installation variables
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workstation-coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workstation coordinates
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -684,10 +739,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#wizard-and-agent-settings" class="md-nav__link">
+  <a href="#administrator-handoffs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Wizard and agent settings
+        Administrator handoffs
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#command-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Command options
       </span>
     </span>
   </a>
@@ -713,23 +779,6 @@
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Usage costs">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#run-an-on-demand-demo-without-moving-data" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Run an on-demand demo without moving data
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -912,6 +961,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Installation file">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#installation-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Installation variables
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workstation-coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Workstation coordinates
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -926,10 +1003,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#wizard-and-agent-settings" class="md-nav__link">
+  <a href="#administrator-handoffs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Wizard and agent settings
+        Administrator handoffs
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#command-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Command options
       </span>
     </span>
   </a>
@@ -956,23 +1044,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Usage costs">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#run-an-on-demand-demo-without-moving-data" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Run an on-demand demo without moving data
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -996,9 +1067,9 @@
 
 
 <h1 id="installation-settings">Installation settings<a class="headerlink" href="#installation-settings" title="Permanent link">&para;</a></h1>
-<p>The setup wizard asks for eight non-secret values and saves them in a private installation file. Azure DevOps reads its own copy from <strong>Pipelines → Library → snow-adf</strong>. The private file can stay on the operator’s machine. <a href="../../tutorials/deploy-and-run/">Deploy and run a pipeline</a></p>
+<p>Each administrator receives the same private installation file. Its <code>variables</code> mapping describes the Azure and Snowflake installation. Its <code>bootstrap</code> mapping identifies the tenant, private source commit and Azure DevOps destination approved for this setup. The two release pipelines read the project’s Library group. <a href="../../how-to/administrator-bootstrap/">Bootstrap with your administrators</a></p>
 <h2 id="installation-file">Installation file<a class="headerlink" href="#installation-file" title="Permanent link">&para;</a></h2>
-<p>The published model is <code>.ado/variables/installation.example.yml</code>. The default private path is <code>~/.config/snow-adf/installation.yml</code>. Use <code>--settings PATH</code> to choose another file. Inside this checkout, <code>.ado/variables/installation.local.yml</code> is Git-ignored. The wizard checks both the supplied and resolved paths before it writes. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/.ado/variables/installation.example.yml">Source model</a></p>
+<p>The public model is <code>.ado/variables/installation.example.yml</code>. Run <code>uv run scripts/setup.py configure</code> to collect and save your choices. The default private file is <code>~/.config/snow-adf/installation.yml</code>. Use the same <code>--settings PATH</code> on subsequent commands when you choose a different location. If only a legacy <code>~/.config/snow-adf/settings.json</code> exists, the installer selects it. Run <code>configure</code> to add the new <code>bootstrap</code> mapping to older settings.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">variables</span><span class="p">:</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">ADF_SUBSCRIPTION_ID</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;subscription</span><span class="nv"> </span><span class="s">UUID&gt;"</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">ADF_RESOURCE_GROUP</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;existing</span><span class="nv"> </span><span class="s">resource</span><span class="nv"> </span><span class="s">group&gt;"</span>
@@ -1008,50 +1079,94 @@
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nt">SNOWFLAKE_WAREHOUSE</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;existing</span><span class="nv"> </span><span class="s">warehouse&gt;"</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nt">ADF_CI_IDENTITY_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"id-snow-adf-ci"</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nt">ADF_RUNTIME_IDENTITY_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"id-snow-adf-runtime"</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="nt">bootstrap</span><span class="p">:</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="nt">tenant</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;Microsoft</span><span class="nv"> </span><span class="s">Entra</span><span class="nv"> </span><span class="s">tenant</span><span class="nv"> </span><span class="s">UUID&gt;"</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nt">organization</span><span class="p">:</span><span class="w"> </span><span class="s">"https://dev.azure.com/&lt;organization&gt;"</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="nt">project</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;private</span><span class="nv"> </span><span class="s">Azure</span><span class="nv"> </span><span class="s">DevOps</span><span class="nv"> </span><span class="s">project&gt;"</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="nt">repository</span><span class="p">:</span><span class="w"> </span><span class="s">"snow-adf"</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="nt">folder</span><span class="p">:</span><span class="w"> </span><span class="s">'\Snow</span><span class="nv"> </span><span class="s">ADF'</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="nt">commit</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;40-character</span><span class="nv"> </span><span class="s">commit</span><span class="nv"> </span><span class="s">on</span><span class="nv"> </span><span class="s">the</span><span class="nv"> </span><span class="s">private</span><span class="nv"> </span><span class="s">repository</span><span class="nv"> </span><span class="s">main</span><span class="nv"> </span><span class="s">branch&gt;"</span>
 </code></pre></div>
+<h3 id="installation-variables">Installation variables<a class="headerlink" href="#installation-variables" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
 <tr>
 <th>Key</th>
-<th>Value and use</th>
+<th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>ADF_SUBSCRIPTION_ID</code></td>
-<td>UUID of the enabled subscription containing the factory. Azure CLI must be able to read it.</td>
+<td>UUID of the enabled Azure public cloud subscription containing the factory.</td>
 </tr>
 <tr>
 <td><code>ADF_RESOURCE_GROUP</code></td>
-<td>Existing resource group containing the factory. Bootstrap creates its managed identities here.</td>
+<td>Existing resource group containing the factory and the two installation identities.</td>
 </tr>
 <tr>
 <td><code>ADF_FACTORY_NAME</code></td>
-<td>Resource name of the existing <code>Microsoft.DataFactory/factories</code> instance. This is the Azure role assignment scope. Supply a pipeline name separately when you call a procedure.</td>
+<td>Name of the existing <code>Microsoft.DataFactory/factories</code> resource. The runtime role assignment is on this factory. Supply the individual pipeline name or run ID when calling the public procedures.</td>
 </tr>
 <tr>
 <td><code>SNOWFLAKE_ACCOUNT</code></td>
-<td>Snowflake account identifier in <code>organization-account</code> form, as used by the CLI.</td>
+<td>Snowflake account identifier in <code>organization-account</code> form.</td>
 </tr>
 <tr>
 <td><code>SNOWFLAKE_DATABASE</code></td>
-<td>Default <code>SNOW_ADF</code>. Bootstrap creates or verifies this product-owned database and its <code>API</code> schema. It also derives the <code>_CI</code> user, <code>_OWNER</code> role, <code>_CALLER</code> role and <code>_ADF_EGRESS</code> integration from this name. A same-name database with different ownership or purpose stops bootstrap.</td>
+<td>Installation database, default <code>SNOW_ADF</code>. Setup uses its regular <code>API</code> schema and derives the <code>_CI</code> service user, <code>_OWNER</code> and <code>_CALLER</code> roles, and <code>_ADF_EGRESS</code> integration from this name.</td>
 </tr>
 <tr>
 <td><code>SNOWFLAKE_WAREHOUSE</code></td>
-<td>Existing warehouse used for deployment and SQL calls. Bootstrap grants its usage to the owner and caller roles.</td>
+<td>Existing warehouse used for deployment and SQL calls. Its usage is granted to the owner and caller roles.</td>
 </tr>
 <tr>
 <td><code>ADF_CI_IDENTITY_NAME</code></td>
-<td>Default <code>id-snow-adf-ci</code>. Name of the user-assigned managed identity for the Azure DevOps release.</td>
+<td>Name of the user-assigned managed identity for the DevOps release. The default is <code>id-snow-adf-ci</code>.</td>
 </tr>
 <tr>
 <td><code>ADF_RUNTIME_IDENTITY_NAME</code></td>
-<td>Default <code>id-snow-adf-runtime</code>. Name of the user-assigned managed identity for procedure calls to Azure.</td>
+<td>Separate user-assigned managed identity for Snowflake’s calls to Azure. The default is <code>id-snow-adf-runtime</code>.</td>
 </tr>
 </tbody>
 </table>
-<p>Use unquoted Snowflake identifiers for the database and warehouse. The deployment uppercases them and accepts 1–240 letters, digits or underscores, starting with a letter or underscore. The wizard accepts identity names of 3–128 letters, digits, hyphens or underscores, starting with a letter or digit. The two names must differ even when compared without case. The wizard prompts for placeholders and proposes saved values on the next run. <a href="../../how-to/identity-access/">Verify what each identity receives</a></p>
+<p>Use unquoted Snowflake identifiers for the database and warehouse. Setup accepts 1–240 letters, digits or underscores starting with a letter or underscore, then uppercases the names for SQL. The managed identity names must differ even when compared without case. Each accepts 3–128 letters, digits, hyphens or underscores starting with a letter or digit. <a href="../../how-to/identity-access/">Grant and verify identity access</a></p>
+<h3 id="workstation-coordinates">Workstation coordinates<a class="headerlink" href="#workstation-coordinates" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tenant</code></td>
+<td>Entra tenant UUID for the Azure subscription, both managed identities and Snowflake’s enterprise application.</td>
+</tr>
+<tr>
+<td><code>organization</code></td>
+<td>Azure DevOps Services organization URL in the form <code>https://dev.azure.com/&lt;organization&gt;</code>.</td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td>Private Azure DevOps project containing the source repository and product definitions.</td>
+</tr>
+<tr>
+<td><code>repository</code></td>
+<td>Private Azure Repos Git repository with default branch <code>main</code> and the reviewed <code>.ado/</code> YAML files.</td>
+</tr>
+<tr>
+<td><code>folder</code></td>
+<td>Dedicated GUI folder in <strong>Pipelines → All</strong>, for example <code>\Snow ADF</code> or <code>\Engineering\Snow ADF</code>. Single quotes preserve backslashes in YAML.</td>
+</tr>
+<tr>
+<td><code>commit</code></td>
+<td>Full 40-character lowercase Git commit ID of the reviewed private <code>refs/heads/main</code>. Copy it from the private repository after importing the public source.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="where-values-go">Where values go<a class="headerlink" href="#where-values-go" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1062,72 +1177,120 @@
 </thead>
 <tbody>
 <tr>
-<td>Private installation file</td>
-<td>A single <code>variables</code> mapping of strings. The wizard shows old and new values and asks before writing. Legacy flat JSON still works with <code>--settings</code>. If only <code>~/.config/snow-adf/settings.json</code> exists, the wizard uses it by default.</td>
+<td>Private settings file</td>
+<td>Eight installation variables and six workstation coordinates. <code>configure</code> asks before writing changes. Use a private path outside Git. The writer also checks the resolved path and refuses a tracked or committable settings file inside the product checkout.</td>
 </tr>
 <tr>
-<td>Private Azure DevOps Library group <code>snow-adf</code></td>
-<td>Full registration copies the eight settings after confirmation. The bootstrap job later adds <code>RUNTIME_CLIENT_ID</code>. Repeating registration verifies the configured target and preserves its binding. Conflicting values, secrets or unrelated keys in that group require review.</td>
+<td>Private handoff directory</td>
+<td>The six administrator records below. By default the path alongside your settings is <code>snow-adf-handoffs/&lt;first-12-commit-characters&gt;-&lt;16-character-target-digest&gt;/</code>. The digest covers both mappings, so another project, factory, database, folder or source revision receives its own directory. Each stage prints the exact path.</td>
+</tr>
+<tr>
+<td>Azure DevOps Library group <code>snow-adf</code></td>
+<td><code>finalize</code> creates or verifies the eight installation variables plus <code>RUNTIME_CLIENT_ID</code> from the Azure resources handoff. Together these are the <strong>nine non-secret values</strong> in the private project group. The <code>bootstrap</code> coordinates stay in the local settings and private handoffs.</td>
 </tr>
 <tr>
 <td><code>.ado/variables/runtime.yml</code></td>
-<td>A versioned YAML template that imports the <code>snow-adf</code> group for all three product pipelines. Updating an installation file affects subsequent jobs after it is registered and verified against the group. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/.ado/variables/runtime.yml">Runtime YAML</a></td>
+<td>Imports the fixed Library group for deploy and smoke. Changing a private settings file affects the next installer invocation. Linked pipeline runs consume the values saved in the project Library.</td>
 </tr>
 <tr>
-<td>Azure DevOps task environment</td>
-<td>The federated service connection supplies the release client, tenant and short-lived assertion. Bootstrap reads the runtime client ID from Azure. These values are generated by the services.</td>
+<td>Release task environment</td>
+<td>The WIF service connection <code>sc-snow-adf-deploy</code> supplies the CI tenant, client ID and short-lived assertion. The runtime client ID identifies the other principal used by the Snowflake worker.</td>
 </tr>
 </tbody>
 </table>
-<p>Full registration records the three definitions in the selected GUI folder on the group’s pipeline permissions. Azure DevOps treats its non-secret values as project configuration. Project and Library readers can see those values. The administrative pool and release service connection have their own grants controlling which jobs can use them. The group, pool and endpoint use fixed project names. Use a separate private project for an independent installation that needs different settings or identities. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/library/variable-groups?view=azure-devops">Azure DevOps variable group permissions</a> · <a href="../../how-to/enroll-pipelines/">Enroll the pipeline definitions</a></p>
-<p><strong>Read.</strong> Inspect the group’s variable names and its public runtime client ID. Replace the organization and URL-encoded project name. This command uses your signed-in Azure CLI and the Azure DevOps resource identifier.</p>
+<p>On adoption, the existing group must already match the six Azure and Snowflake target settings. Setup checks the identity names and runtime client ID that are present. A missing approved value can be supplied during finalization. A conflicting value, secret, unrelated key or shared project group needs its owner’s review. If the endpoint is already authorized for an existing release pair, adoption requires the complete, matching group and its exact release permissions.</p>
+<p>Restrict who can edit the group. Azure DevOps pipeline permissions on a variable group protect its secret variables. These nine non-secret settings are project configuration and can be visible to project readers. The deployment identity is protected by the service connection, its authorized definitions, its branch control and the permissions of users managing those resources. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/library/variable-groups?view=azure-devops">Azure DevOps variable groups</a> · <a href="../../how-to/enroll-pipelines/">Register the two definitions</a></p>
+<p>To inspect the stored key names and the runtime client ID, use your authenticated Azure DevOps workstation session. Use the URL-encoded name of your private project. Compare the returned client ID with <code>runtimeClientId</code> in <code>resources.json</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">project_url</span><span class="o">=</span><span class="s1">'https://dev.azure.com/&lt;organization&gt;/&lt;project&gt;'</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>az<span class="w"> </span>rest<span class="w"> </span>--method<span class="w"> </span>get<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>az<span class="w"> </span>rest<span class="w"> </span>--method<span class="w"> </span>get<span class="w"> </span>--resource<span class="w"> </span>499b84ac-1321-427f-aa17-267ca6975798<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>--url<span class="w"> </span><span class="s2">"</span><span class="nv">$project_url</span><span class="s2">/_apis/distributedtask/variablegroups?groupName=snow-adf&amp;api-version=7.1-preview.2"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--resource<span class="w"> </span>499b84ac-1321-427f-aa17-267ca6975798<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>--query<span class="w"> </span><span class="s1">'value[].{group:name,keys:keys(variables),runtimeClientId:variables.RUNTIME_CLIENT_ID.value}'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span>--only-show-errors<span class="w"> </span>-o<span class="w"> </span>json
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--query<span class="w"> </span><span class="s1">'value[].{group:name,keys:keys(variables),runtimeClient: variables.RUNTIME_CLIENT_ID.value}'</span><span class="w"> </span>-o<span class="w"> </span>json
 </code></pre></div>
-<p>Expect the eight configured keys after registration. After an applied <code>foundation</code> or <code>complete</code> bootstrap, expect <code>RUNTIME_CLIENT_ID</code> to equal the <strong>client ID</strong> from <code>az identity show</code> for the runtime identity.</p>
-<h2 id="wizard-and-agent-settings">Wizard and agent settings<a class="headerlink" href="#wizard-and-agent-settings" title="Permanent link">&para;</a></h2>
+<h2 id="administrator-handoffs">Administrator handoffs<a class="headerlink" href="#administrator-handoffs" title="Permanent link">&para;</a></h2>
+<p>Use the approved private change ticket, workspace or file transfer to exchange the following records. Each contains the target settings, source revision, stage name, timestamp and the listed identifiers. Verify the sender and target before using a record. The local target digest identifies the settings and revision. Authentication of the sender comes from the exchange channel. Credentials, assertions and cached tokens stay in each administrator’s own login.</p>
 <table>
 <thead>
 <tr>
-<th>Option or environment variable</th>
-<th>Meaning</th>
+<th>File</th>
+<th>Producer and contents</th>
+<th>Recipient</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>--organization</code>, <code>--project</code></td>
-<td>Azure DevOps Services organization URL (<code>https://dev.azure.com/&lt;organization&gt;</code>) and private project name. The wizard prompts for omitted values.</td>
+<td><code>resources.json</code></td>
+<td>Azure resource administrator. Tenant, subscription, factory, both resource/client/principal IDs, runtime custom role ID and actual assignment IDs.</td>
+<td>DevOps, Snowflake and the Azure identity binding operators.</td>
 </tr>
 <tr>
-<td><code>--repository</code></td>
-<td>Azure Repos repository containing <code>.ado/</code>. Default <code>snow-adf</code>. Full installation requires <code>main</code> as the default branch.</td>
+<td><code>entra.json</code></td>
+<td>Entra administrator. Tenant, Snowflake’s publisher app ID, its enabled local service principal and object ID.</td>
+<td>DevOps before final authorization.</td>
 </tr>
 <tr>
-<td><code>--folder</code></td>
-<td>Azure DevOps <strong>Pipelines → All</strong> folder. The default prompt offers <code>\Snow ADF</code>. This value controls where the three GUI definitions appear.</td>
+<td><code>prepare.json</code></td>
+<td>DevOps administrator. Project, repository, commit, GUI folder, both definition IDs, endpoint ID, CI client ID and the endpoint’s exact issuer/subject.</td>
+<td>Azure CI identity owner and DevOps finalization.</td>
 </tr>
 <tr>
-<td><code>--definitions-only</code></td>
-<td>Enrolls or verifies the three GUI definitions. A new enrollment uses skip-first-run. Full registration supplies the Library group, resource permissions and administrative pool.</td>
+<td><code>snowflake.json</code></td>
+<td>Snowflake administrator. Account, database/schema, CI principal, DCM project and owner, WIF secret and issuer/subject, and the readiness of foundation, identity and egress.</td>
+<td>Azure runtime identity owner after foundation and identity are ready. DevOps after egress is ready.</td>
 </tr>
 <tr>
-<td><code>--settings</code></td>
-<td>Private YAML or legacy JSON path. With <code>uv run scripts/setup.py</code>, uv supplies the script’s pinned PyYAML dependency.</td>
+<td><code>bind-ci.json</code></td>
+<td>Azure CI identity owner. The CI identity resource ID, verified issuer, subject and exchange audience.</td>
+<td>DevOps finalization.</td>
 </tr>
 <tr>
-<td><code>SNOW_ADF_ADMIN_CONNECTION</code></td>
-<td>Optional name of the Snowflake CLI connection on the administrative agent. When omitted, the CLI uses its configured default. Configure a connection able to use <code>ACCOUNTADMIN</code>.</td>
-</tr>
-<tr>
-<td><code>SNOW_ADF_ADMIN_CLI</code></td>
-<td>Optional executable available to the administrative agent. Its default is <code>snow</code>. Personal connection configuration stays with the agent OS user.</td>
+<td><code>bind-runtime.json</code></td>
+<td>Azure runtime identity owner. The runtime resource ID, verified issuer, subject and exchange audience.</td>
+<td>DevOps finalization.</td>
 </tr>
 </tbody>
 </table>
+<p>A successful <code>--mode verify</code> or <code>--mode apply</code> saves a ready producer’s handoff locally. <code>--mode plan</code> only reports the intended service changes. <code>finalize</code> and <code>migrate</code> report completion on the DevOps resources themselves. The Snowflake administrator can share its identity-ready record, then send the refreshed record after enabling egress. Keep the latest version for that target.</p>
+<p>Use <code>--handoffs PATH</code> to select an explicit directory. Give a different installation or a different private source commit a separate directory. The installer checks existing records and its <code>.installation</code> marker against the full target. A handoff for another revision requires fresh verification. Keep local settings and records owner-readable and distribute each file only to its intended recipients.</p>
+<h2 id="command-options">Command options<a class="headerlink" href="#command-options" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Entry point or option</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>uv run scripts/setup.py overview</code></td>
+<td>Show the stages and owners offline. <code>configure</code> collects the private values. The script declares Python 3.11 or later and its pinned YAML dependency.</td>
+</tr>
+<tr>
+<td><code>resources</code>, <code>entra</code>, <code>prepare</code>, <code>snowflake</code>, <code>bind-ci</code>, <code>bind-runtime</code>, <code>finalize</code></td>
+<td>Run a single administrator’s stage. Plan is the default. <code>--mode apply</code> requests approval for missing service changes. <code>--mode verify</code> reads ready service state.</td>
+</tr>
+<tr>
+<td><code>--connection NAME</code>, <code>--phase PHASE</code></td>
+<td>Select the Snowflake administrator’s local CLI connection and one of <code>foundation</code>, <code>identity</code>, <code>egress</code> or <code>all</code>. The session must open on the configured account with <code>ACCOUNTADMIN</code> active. <code>all</code> is the default phase.</td>
+</tr>
+<tr>
+<td><code>--confirmed-check-id ID</code></td>
+<td>Supply the exact endpoint branch-control ID after its owner has confirmed the current check is enabled in <strong>Approvals and checks</strong>, when the API omits that flag. A disabled check requires its owner to enable it.</td>
+</tr>
+<tr>
+<td><code>--resume-deploy-id ID</code></td>
+<td>Reconcile the exact existing deploy definition after the first creation of a two-definition enrollment was interrupted. Verify the folder, repository and YAML before using its ID.</td>
+</tr>
+<tr>
+<td><code>migrate</code></td>
+<td>Retire the existing agent-based bootstrap while preserving the original deploy and smoke IDs. <code>--legacy-id</code> and <code>--archive-folder</code> identify the original definition and archive destination. <code>--agent-fenced</code> records that its agent is unavailable. Use the publisher options described in the migration guide when applicable. <a href="../../how-to/administrator-bootstrap/">Administrator handoff</a></td>
+</tr>
+<tr>
+<td><code>scripts/register.py --definitions-only</code></td>
+<td>Enroll only the two definitions using explicit organization, project, repository and GUI folder. <code>--verify-existing</code> checks an already enrolled pair. <a href="../../how-to/enroll-pipelines/">Enrollment commands</a></td>
+</tr>
+</tbody>
+</table>
+<p>On the Snowflake administrator’s workstation, <code>SNOW_ADF_ADMIN_CONNECTION</code> can supply the named connection when <code>--connection</code> is omitted. <code>SNOW_ADF_ADMIN_CLI</code> selects a different Snowflake CLI executable when needed. The default executable is <code>snow</code>.</p>
 <h2 id="pipeline-parameters">Pipeline parameters<a class="headerlink" href="#pipeline-parameters" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1138,40 +1301,30 @@
 </thead>
 <tbody>
 <tr>
-<td><code>snow-adf-bootstrap</code> · <code>phase</code></td>
-<td>Default <code>preview</code> reads current state and shows intended changes. <code>foundation</code> applies Azure identities and RBAC, both federations, and Snowflake foundation. <code>complete</code> also applies the outbound network rule, external access integration and related grants. A healthy existing installation can go directly to release verification.</td>
-</tr>
-<tr>
-<td><code>snow-adf-bootstrap</code> · <code>phase=publish-docs</code></td>
-<td>Maintainer-only choice in <strong>Run pipeline</strong>. It builds and publishes the public documentation using the agent’s GitHub authorization. The installation wizard offers <code>preview</code>, <code>foundation</code> and <code>complete</code> for environment setup. <a href="../../how-to/publish-docs/">Publish the documentation</a></td>
-</tr>
-<tr>
 <td><code>snow-adf-deploy</code> · <code>mode</code></td>
-<td><code>verify</code> checks the release identity. Default <code>plan</code> previews DCM changes. <code>deploy</code> applies a reviewed, permitted DCM plan and checks convergence.</td>
+<td><code>verify</code> checks the release identity and DCM project. The default <code>plan</code> previews changes. <code>deploy</code> calculates a fresh plan for its checked-out commit and applies approved types of changes when needed.</td>
 </tr>
 <tr>
-<td><code>snow-adf-deploy</code> / <code>snow-adf-smoke</code> · <code>agentPool</code></td>
-<td>Default <code>hosted</code> selects Microsoft-hosted Ubuntu. An ordinary Linux pool name selects a self-hosted release agent. The dedicated <code>snow-adf-bootstrap</code> pool is reserved for the administrative job.</td>
+<td>Deploy and smoke · <code>agentPool</code></td>
+<td>Default <code>hosted</code> selects Microsoft-hosted Ubuntu. An approved self-hosted Linux release pool is also supported. The pool must be trusted with the deployment identity. The dedicated maintainer docs pool and the legacy administrative pool are excluded.</td>
 </tr>
 <tr>
 <td><code>snow-adf-smoke</code> · <code>pipelineName</code></td>
-<td>Existing Azure Data Factory pipeline to start or monitor.</td>
+<td>Exact published Data Factory pipeline name used for the start or checked against the existing run.</td>
 </tr>
 <tr>
-<td><code>snow-adf-smoke</code> · <code>parametersJson</code> / <code>runId</code></td>
-<td>Supply exactly one. A JSON object such as <code>{}</code> starts the chosen pipeline once. An existing run UUID monitors it. The unused field can keep its default <code>none</code>.</td>
+<td><code>snow-adf-smoke</code> · <code>parametersJson</code> or <code>runId</code></td>
+<td>Supply exactly one. A JSON object such as <code>{}</code> starts a run once. An existing run UUID monitors that run. Keep the unused field at <code>none</code>.</td>
 </tr>
 <tr>
 <td><code>snow-adf-smoke</code> · <code>expectedStatus</code></td>
-<td>Choose <code>Succeeded</code> or <code>Failed</code>. The job succeeds when the observed terminal state matches your expectation.</td>
+<td>Choose <code>Succeeded</code> or <code>Failed</code>. The default prompt <code>choose</code> requires a selection. The job compares the observed terminal state with it.</td>
 </tr>
 </tbody>
 </table>
-<p>The wizard’s local inspection and pipeline enrollment are separate decisions. It can stop after confirming the GUI definitions, after registering the configuration, or after a read-only bootstrap preview. Applying infrastructure and deploying procedures are explicit Azure DevOps runs. <a href="../../tutorials/deploy-and-run/">Deploy and run a pipeline</a></p>
+<p>Smoke inputs are ordinary Azure DevOps queue-time parameters. Supply non-secret values suitable for pipeline history and ADF monitoring. Obtain credentials for the target workload through its normal secret mechanism. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runtime-parameters?view=azure-devops">Azure Pipelines runtime parameters</a></p>
 <h2 id="usage-costs">Usage costs<a class="headerlink" href="#usage-costs" title="Permanent link">&para;</a></h2>
-<p>Managed identities have no additional Azure charge. A SQL call can use Snowflake warehouse time. Starting or monitoring an ADF run can incur orchestration, activity or monitoring charges, including work performed before a failure. The target pipeline determines which execution resources it uses. Azure DevOps jobs consume hosted capacity or self-hosted agent resources under the organization’s plan. <a href="https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview">Managed identities</a> · <a href="https://azure.microsoft.com/en-us/pricing/details/data-factory/data-pipeline/">ADF pricing</a> · <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-compute">Snowflake compute costs</a> · <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/licensing/concurrent-jobs?view=azure-devops">Azure Pipelines capacity</a></p>
-<h3 id="run-an-on-demand-demo-without-moving-data">Run an on-demand demo without moving data<a class="headerlink" href="#run-an-on-demand-demo-without-moving-data" title="Permanent link">&para;</a></h3>
-<p>Use the factory’s built-in serverless Azure integration runtime with its default auto-resolved location. A single <code>IfCondition</code> can select a one-second <code>Wait</code> or an intentional <code>Fail</code>. Pass filenames as parameters and omit <code>Copy</code> activities. Leave custom and Azure-SSIS runtimes, managed virtual networks, mapping data flows, debug sessions, time-to-live settings and scheduled triggers unconfigured. This leaves no provisioned demo compute running between calls. Activity orchestration, monitoring requests and Snowflake warehouse use can still incur charges. <a href="https://learn.microsoft.com/en-us/azure/data-factory/create-azure-integration-runtime#default-azure-ir">Default Azure integration runtime</a></p>
+<p>A SQL call can use Snowflake warehouse time. Starting or monitoring an ADF pipeline can incur orchestration, activity or monitoring charges, including work done before a failure. Azure DevOps jobs consume hosted capacity or self-hosted agent resources under the organization’s plan. A status-only lookup reuses an existing ADF run. <a href="https://azure.microsoft.com/en-us/pricing/details/data-factory/data-pipeline/">ADF pricing</a> · <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-compute">Snowflake compute costs</a> · <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/licensing/concurrent-jobs?view=azure-devops">Azure Pipelines capacity</a></p>
 
 
 

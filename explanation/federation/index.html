@@ -432,6 +432,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../how-to/administrator-bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run the administrator bootstrap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../how-to/identity-access/" class="md-nav__link">
         
   
@@ -938,64 +965,51 @@
 
 
 <h1 id="how-federation-connects-snowflake-and-data-factory">How federation connects Snowflake and Data Factory<a class="headerlink" href="#how-federation-connects-snowflake-and-data-factory" title="Permanent link">&para;</a></h1>
-<p>Azure DevOps releases code <strong>into Snowflake</strong>. Later, Snowflake calls <strong>out to Azure</strong> when a user starts or checks an ADF pipeline. Each direction has its own user-assigned managed identity (UAMI), trust relationship and destination. The deployment identity can publish the procedures. The runtime identity can start and inspect runs in the selected factory.</p>
-<p><a href="../../assets/federated-adf.png"><img alt="Azure DevOps signs in to Snowflake with the CI identity. The public Snowflake procedures call a private Python worker that exchanges a Snowflake assertion with Entra and uses the runtime identity to call Data Factory." src="../../assets/federated-adf.png" /></a></p>
+<p>When Azure DevOps deploys the Python procedures, it signs in <strong>to Snowflake</strong>. When an application calls one of those procedures, Snowflake authenticates <strong>to Azure</strong>. Each direction has its own user-assigned managed identity. The release identity can publish the code. The runtime identity can start pipelines and read runs in the designated factory.</p>
+<p><a href="../../assets/federated-adf.png"><img alt="The release job exchanges its assertion for access to Snowflake. The runtime worker exchanges a Snowflake assertion for access to Azure Resource Manager." src="../../assets/federated-adf.png" /></a></p>
 <h2 id="how-azure-devops-signs-in-to-snowflake">How Azure DevOps signs in to Snowflake<a class="headerlink" href="#how-azure-devops-signs-in-to-snowflake" title="Permanent link">&para;</a></h2>
-<ol>
-<li>The release job uses the Azure Resource Manager service connection <code>sc-snow-adf-deploy</code>. The job requests a short-lived assertion for that connection. A federated identity credential (FIC) on the <strong>CI</strong> managed identity trusts the issuer and exact subject returned by Azure DevOps for that connection.</li>
-<li>The Snowflake driver uses Azure workload identity federation to obtain an Entra token for Snowflake. The published Snowflake enterprise application has application ID <code>fd3f753b-eed3-462c-b6a7-a4b5bb650aad</code>. The bootstrap can establish its service principal in the tenant.</li>
-<li>Snowflake matches the Entra tenant issuer and the CI identity's <strong>principal ID</strong> to its <code>TYPE=SERVICE</code> user, <code>&lt;DATABASE&gt;_CI</code>. The release selects <code>&lt;DATABASE&gt;_OWNER</code> for the DCM plan and deployment. The smoke test selects <code>&lt;DATABASE&gt;_CALLER</code> and disables secondary roles to exercise the customer-facing API. <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation">Snowflake inbound workload identity federation</a> · <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops">Microsoft service connections with workload identity federation</a></li>
-</ol>
-<p>Azure grants the CI identity Reader on its own managed-identity resource. A CI job with the Snowflake caller role can still request an ADF run through the public procedures. The runtime identity authorizes that Azure operation. Control who can change and release the owner-rights procedure code on <code>main</code>.</p>
+<p>The administrators establish the trusts from their own environments. The Azure DevOps project then uses two product pipelines, <code>snow-adf-deploy</code> and <code>snow-adf-smoke</code>. Both use the <code>sc-snow-adf-deploy</code> service connection. Its federated identity credential on the CI managed identity trusts the issuer and exact subject reported by that connection. <a href="../../tutorials/deploy-and-run/">Deploy and verify the procedures</a> · <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops">Federated service connections</a></p>
+<p>During a job, Azure DevOps supplies a short-lived assertion for the service connection. The release helper makes it available to the Snowflake driver in a per-job temporary file. The driver uses Azure workload identity federation to obtain an Entra token for Snowflake. Snowflake matches the tenant issuer and the CI identity’s <strong>principal ID</strong> to the configured <code>&lt;DATABASE&gt;_CI</code> service user. The deployment selects <code>&lt;DATABASE&gt;_OWNER</code> to manage the DCM project. The smoke job selects <code>&lt;DATABASE&gt;_CALLER</code> and disables secondary roles to exercise the application’s permissions. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/scripts/wif.py">Release helper</a> · <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation">Snowflake inbound federation</a></p>
+<p>CI has Azure Reader on its own identity resource so the Azure CLI job can select the subscription. Its Snowflake owner role can change the code responsible for runtime access. Restrict changes to the deployment YAML, the authorized definition and the source it releases. <a href="../../how-to/identity-access/">Administrator permissions</a></p>
 <h2 id="how-a-snowflake-call-reaches-an-existing-factory">How a Snowflake call reaches an existing factory<a class="headerlink" href="#how-a-snowflake-call-reaches-an-existing-factory" title="Permanent link">&para;</a></h2>
 <ol>
-<li>A caller invokes one of the two public Python stored procedures, <code>TRIGGER_PIPELINE</code> or <code>GET_PIPELINE_RUN</code>. Both execute using the owner's privileges. The caller needs permission to invoke the public procedure and use its database, schema and warehouse. <a href="../../reference/procedures/">Procedure reference and role handoff</a></li>
-<li>The public procedure submits a fixed Snowpark <code>CALL</code> to <code>ADF_REQUEST</code>, a private <strong>SECURE Python stored procedure</strong>. Snowflake evaluates <code>SYSTEM$ISSUE_WORKLOAD_IDENTITY_FEDERATION_TOKEN</code> directly as the first argument of that call. The issuer uses the stable secret <code>&lt;DATABASE&gt;.API.ADF_IDENTITY</code> and sets the assertion audience to <code>api://AzureADTokenExchange</code>. Caller-supplied values are passed as separate bound arguments. Only the worker's ADF result is collected and returned. <a href="https://docs.snowflake.com/en/sql-reference/functions/system_issue_workload_identity_federation_token">Snowflake token issuer</a> · <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py">Public Python implementation</a></li>
-<li>The worker sends that assertion to the tenant's Entra token endpoint. The <strong>runtime</strong> managed identity's FIC requires an exact match for the Snowflake issuer, subject and audience. The request names the runtime identity's <strong>client ID</strong>, uses the OAuth client-credentials grant, and requests the scope <code>https://management.azure.com/.default</code>. Entra returns an ARM access token. <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential">Microsoft client credentials with a federated assertion</a></li>
-<li>The worker presents that access token to Azure Resource Manager (ARM). A start makes one <code>POST</code> to the factory pipeline's <code>createRun</code> action. A status lookup makes one <code>GET</code> for the run UUID. The custom Azure role grants <code>Microsoft.DataFactory/factories/pipelines/createrun/action</code> and <code>Microsoft.DataFactory/factories/pipelineruns/read</code> at the designated factory. Changing the resource names in a SQL call still leaves Azure RBAC in force. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/infra/runtime-role.json">Azure role definition</a></li>
+<li>An application uses its own Snowflake login to call <code>TRIGGER_PIPELINE</code> or <code>GET_PIPELINE_RUN</code>. These are <strong>owner-rights Python stored procedures</strong>. Their handlers submit a fixed Snowpark <code>CALL</code> to <code>ADF_REQUEST</code>, a private, secure Python procedure. Target coordinates, run IDs and payloads are passed as bound values. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/sources/definitions/procedures.sql">Procedure definitions</a> · <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py">Public handlers</a></li>
+<li>Snowflake evaluates <code>SYSTEM$ISSUE_WORKLOAD_IDENTITY_FEDERATION_TOKEN</code> as the first argument of that internal <code>CALL</code>. It uses the installation’s stable <code>ADF_IDENTITY</code> secret to identify the workload and sets the assertion’s <code>aud</code> claim to <code>api://AzureADTokenExchange</code>. The private worker receives the assertion. <a href="https://docs.snowflake.com/en/sql-reference/functions/system_issue_workload_identity_federation_token">Snowflake SQL token issuer</a></li>
+<li>The worker requests a token from <code>login.microsoftonline.com</code> with the runtime identity’s <strong>client ID</strong>, the signed assertion as <code>client_assertion</code>, the <code>client_credentials</code> grant and the scope <code>https://management.azure.com/.default</code>. Entra verifies the assertion against the federated credential on that identity and returns an access token for <strong>Azure Resource Manager (ARM)</strong>. The assertion’s <em>audience</em> identifies the token exchange. The requested <em>scope</em> identifies the API that will receive the resulting access token. <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential">Entra client credentials flow</a></li>
+<li>The worker presents that access token to <code>management.azure.com</code>. For a start it makes one <code>POST</code> to the published pipeline’s <code>createRun</code> action. For status it makes one <code>GET</code> for the supplied run UUID. ARM checks the runtime identity’s <strong>principal ID</strong> against the Azure role assignment on the factory. The application receives the new run UUID or the requested run metadata. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/handler.py">Worker implementation</a> · <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/infra/runtime-role.json">Factory role actions</a></li>
 </ol>
 <h2 id="which-values-belong-to-each-trust">Which values belong to each trust<a class="headerlink" href="#which-values-belong-to-each-trust" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>Value</th>
-<th>Where it comes from</th>
-<th>Where it is checked or used</th>
+<th>Trusted workload</th>
+<th>Issuer and subject</th>
+<th>Where to check them</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>DevOps issuer and subject</td>
-<td>The service connection's federation metadata</td>
-<td>FIC on the CI identity</td>
+<td>Azure DevOps job using the CI identity</td>
+<td>The service connection’s own issuer and subject</td>
+<td>Compare the connection with the <code>azure-devops</code> credential on the CI identity.</td>
 </tr>
 <tr>
-<td>Entra issuer and CI principal ID</td>
-<td><code>https://login.microsoftonline.com/&lt;tenant-id&gt;/v2.0</code> and the CI identity's Azure object ID</td>
-<td>Snowflake service user's <code>WORKLOAD_IDENTITY</code></td>
+<td>CI identity signing in to Snowflake</td>
+<td><code>https://login.microsoftonline.com/&lt;tenant-id&gt;/v2.0</code> and the CI identity’s principal ID</td>
+<td>Inspect the Azure workload identity authentication method on <code>&lt;DATABASE&gt;_CI</code>.</td>
 </tr>
 <tr>
-<td>Runtime issuer and subject</td>
-<td><code>DESC SECRET &lt;DATABASE&gt;.API.ADF_IDENTITY</code> fields <code>workload_identity_federation_issuer</code> and <code>workload_identity_federation_subject</code></td>
-<td>FIC on the runtime identity</td>
-</tr>
-<tr>
-<td><code>api://AzureADTokenExchange</code></td>
-<td>Audience supplied to the Snowflake SQL issuer</td>
-<td>Entra checks the assertion's <code>aud</code> against the runtime FIC</td>
-</tr>
-<tr>
-<td>Runtime client ID and ARM scope</td>
-<td>Runtime identity's application/client ID and <code>https://management.azure.com/.default</code></td>
-<td>Entra token request for ARM access</td>
+<td>Snowflake calling Azure as the runtime identity</td>
+<td>The <code>workload_identity_federation_issuer</code> and <code>workload_identity_federation_subject</code> fields of <code>&lt;DATABASE&gt;.API.ADF_IDENTITY</code></td>
+<td>Compare <code>DESC SECRET</code> with the <code>snowflake-runtime</code> credential on the runtime identity.</td>
 </tr>
 </tbody>
 </table>
-<p>The bootstrap preserves the existing WIF secret across releases. Its subject identifies this Snowflake workload. Replacing the secret changes that identity and requires the runtime FIC to be updated. Read the issuer and subject from the installed secret when diagnosing a mismatch. <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation-outbound">Snowflake outbound federation</a> · <a href="../../how-to/identity-access/">Inspect or configure identity access</a></p>
+<p>The local Snowflake administrator command creates the <code>WORKLOAD_IDENTITY_FEDERATION</code> secret when it is absent. On an existing installation, it checks ownership and reads back the issuer and subject. DCM manages the procedures separately. If an administrator intentionally replaces the secret, compare its new public values with the Azure credential before the next call. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/scripts/snowflake_admin.py">Snowflake administrator implementation</a> · <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation-outbound">Snowflake outbound federation</a></p>
 <h2 id="how-the-worker-verifies-azure">How the worker verifies Azure<a class="headerlink" href="#how-the-worker-verifies-azure" title="Permanent link">&para;</a></h2>
-<p>The <code>&lt;DATABASE&gt;_OWNER</code> role has <code>USAGE</code> on the WIF secret for the SQL issuer and <code>USAGE</code> on the external access integration. The integration allows HTTPS to <code>login.microsoftonline.com:443</code> and <code>management.azure.com:443</code>. The worker receives its assertion as an internal call argument. Its external access integration needs only the network rule, and the worker has no <code>SECRETS</code> binding. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/bootstrap/egress.sql">Egress and grants</a></p>
-<p>Host permission and certificate trust are separate checks. Python verifies Azure's certificate chain and hostname using an SSL context created with <code>ssl.create_default_context(cafile=certifi.where())</code>. Both HTTPS connections receive this context. A certificate failure can therefore occur before Entra has inspected a valid assertion. <a href="https://docs.python.org/3/library/ssl.html#ssl.create_default_context">Python TLS context</a> · <a href="../../how-to/troubleshoot/#repair-certificate-verification">Certificate troubleshooting</a></p>
-<p>The Power BI example demonstrates the same Snowflake-issuer and Entra exchange with a different Microsoft API. Here, all three procedures are Python and the worker targets ARM for classic Azure Data Factory. <a href="https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7">Snowflake Secretless communication with PowerBI</a> · <a href="https://github.com/MiguelElGallo/Snow_WIF_PBI">Power BI example source</a></p>
+<p>The owner has <code>USAGE</code> on the WIF secret and the external access integration. The integration permits outbound HTTPS to <code>login.microsoftonline.com:443</code> and <code>management.azure.com:443</code>. The SQL issuer passes the assertion to the worker, so the integration needs only its network rule. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/scripts/snowflake_admin.py">Snowflake administrator implementation</a></p>
+<p>The network rule limits which hosts the worker can reach. TLS verifies which host actually answered. The procedure pins <code>certifi</code> in <code>PACKAGES</code>. Its shared HTTP helper creates <code>ssl.create_default_context(cafile=certifi.where())</code> and supplies that context to <code>HTTPSConnection</code> for <strong>both</strong> hosts. Python checks the remote certificate chain against those trusted certificate authorities and verifies the requested hostname. An Entra TLS failure occurs before its token endpoint can evaluate the assertion. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/handler.py">Worker code</a> · <a href="https://docs.python.org/3/library/ssl.html#ssl.create_default_context">Python SSL contexts</a> · <a href="../../how-to/troubleshoot/#repair-certificate-verification">Certificate troubleshooting</a></p>
+<p>The Power BI example uses the same Snowflake issuer and Entra exchange with an access token scoped to the Power BI API. <a href="https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7">Power BI walkthrough</a> · <a href="https://github.com/MiguelElGallo/Snow_WIF_PBI">Power BI example repository</a></p>
 
 
 
