@@ -100,29 +100,39 @@ def command(action: str, directory: Path, environment: dict[str, str]) -> list[s
         return [sys.executable, str(SCRIPTS / "snowflake_deploy.py"), mode]
     pipeline = json.loads(environment.pop("SMOKE_PIPELINE_JSON"))
     expected = environment.pop("SMOKE_EXPECTED_STATUS")
-    contents = environment.pop("SMOKE_PARAMETERS_JSON")
+    contents = environment.pop("SMOKE_PARAMETERS_JSON", "")
+    run_id = environment.pop("SMOKE_RUN_ID", "").strip()
     if (
         not isinstance(pipeline, str)
         or not pipeline.strip()
         or expected not in {"Succeeded", "Failed"}
     ):
+        raise ValueError("Choose a pipeline and its expected terminal status.")
+    has_run = run_id not in {"", "none"}
+    has_parameters = contents.strip() not in {"", "none"}
+    if has_run == has_parameters:
         raise ValueError(
-            "Choose a pipeline and its expected terminal status to start a smoke run."
+            "Supply exactly one of runId (monitor) or parametersJson (start)."
         )
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=directory, delete=False
-    ) as payload:
-        payload.write(contents)
-    return [
+    arguments = [
         sys.executable,
         str(SCRIPTS / "smoke.py"),
         "--pipeline",
         pipeline,
-        "--parameters-file",
-        payload.name,
         "--expected-status",
         expected,
     ]
+    if has_run:
+        try:
+            existing = str(UUID(run_id))
+        except ValueError:
+            raise ValueError("Supply a valid existing ADF run UUID.") from None
+        return [*arguments, "--run-id", existing]
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=directory, delete=False
+    ) as payload:
+        payload.write(contents)
+    return [*arguments, "--parameters-file", payload.name]
 
 
 def run(action: str) -> int:

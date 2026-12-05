@@ -3,13 +3,17 @@ pr: none
 
 parameters:
   - name: pipelineName
-    displayName: Existing Azure Data Factory pipeline to start once
+    displayName: Azure Data Factory pipeline name
     type: string
     default: ''
   - name: parametersJson
-    displayName: ADF pipeline parameters (JSON object)
+    displayName: JSON object to start once, or none for an existing run
     type: string
-    default: ''
+    default: none
+  - name: runId
+    displayName: Existing ADF run UUID to monitor, or none to start
+    type: string
+    default: none
   - name: expectedStatus
     displayName: Expected terminal status
     type: string
@@ -30,4 +34,5 @@ jobs:
       agentPool: ${{ parameters.agentPool }}
       pipelineName: ${{ parameters.pipelineName }}
       parametersJson: ${{ parameters.parametersJson }}
+      runId: ${{ parameters.runId }}
       expectedStatus: ${{ parameters.expectedStatus }}

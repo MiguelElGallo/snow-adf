@@ -14,6 +14,40 @@ URL = "https://vstoken.dev.azure.com/organization/_apis/distributedtask/jobs/job
 
 
 class ReleaseIdentityTests(unittest.TestCase):
+    def test_existing_run_is_passed_without_creating_a_payload_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            values = {
+                "SMOKE_PIPELINE_JSON": json.dumps("pipeline"),
+                "SMOKE_EXPECTED_STATUS": "Failed",
+                "SMOKE_PARAMETERS_JSON": "none",
+                "SMOKE_RUN_ID": CONNECTION,
+            }
+            result = wif.command("smoke", Path(work), values)
+            self.assertEqual(result[-2:], ["--run-id", CONNECTION])
+            self.assertNotIn("--parameters-file", result)
+            self.assertEqual(list(Path(work).iterdir()), [])
+
+    def test_ambiguous_missing_or_malformed_sources_fail_before_launch(self):
+        for run, payload in [
+            (CONNECTION, "{}"),
+            ("none", "none"),
+            ("", ""),
+            ("bad-run", "none"),
+        ]:
+            with (
+                self.subTest(run=run, payload=payload),
+                tempfile.TemporaryDirectory() as work,
+            ):
+                values = {
+                    "SMOKE_PIPELINE_JSON": json.dumps("pipeline"),
+                    "SMOKE_EXPECTED_STATUS": "Succeeded",
+                    "SMOKE_PARAMETERS_JSON": payload,
+                    "SMOKE_RUN_ID": run,
+                }
+                with self.assertRaises(ValueError):
+                    wif.command("smoke", Path(work), values)
+                self.assertEqual(list(Path(work).iterdir()), [])
+
     def test_request_is_bound_to_the_actual_service_connection(self):
         bound = wif.oidc_url(URL + "?api-version=7.1-preview.1", CONNECTION)
         self.assertEqual(

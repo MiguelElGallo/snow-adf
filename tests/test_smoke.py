@@ -65,6 +65,85 @@ class SmokeTests(unittest.TestCase):
         self.assertEqual(self.cursor.execute.call_count, 1)
         self.assertNotIn("sensitive-example", str(caught.exception))
 
+    def test_existing_run_cli_uses_only_status_as_the_caller_role(self):
+        argv = [
+            "smoke.py",
+            "--pipeline",
+            PIPELINE,
+            "--run-id",
+            RUN_ID,
+            "--expected-status",
+            "Succeeded",
+        ]
+        environment = dict(
+            zip(
+                ("ADF_SUBSCRIPTION_ID", "ADF_RESOURCE_GROUP", "ADF_FACTORY_NAME"),
+                SCOPE,
+                strict=True,
+            )
+        )
+        environment.update(
+            SNOWFLAKE_DATABASE="TEST_DB",
+            SNOWFLAKE_ACCOUNT="org-acct",
+            SNOWFLAKE_WAREHOUSE="WH",
+            AZURE_TENANT_ID="tenant",
+            AZURE_CLIENT_ID="client",
+            AZURE_FEDERATED_TOKEN_FILE="/tmp/example",
+        )
+        with (
+            patch.object(smoke.sys, "argv", argv),
+            patch.dict(smoke.os.environ, environment, clear=True),
+            patch.object(smoke, "connector") as connector,
+            patch.object(
+                smoke,
+                "read_payload",
+                side_effect=AssertionError("unexpected payload read"),
+            ),
+            patch.object(
+                smoke, "run_smoke", side_effect=AssertionError("unexpected start")
+            ),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            connection = connector.connect.return_value.__enter__.return_value
+            cursor = connection.cursor.return_value.__enter__.return_value
+            cursor.fetchone.side_effect = [
+                ("TEST_DB", "API", "TEST_DB_CALLER", "WH"),
+                (status("Queued"),),
+                (status("Succeeded"),),
+            ]
+            self.assertEqual(smoke.main(), 0)
+        self.assertEqual(connector.connect.call_args.kwargs["role"], "TEST_DB_CALLER")
+        calls = [
+            c for c in cursor.execute.call_args_list if c.args[0].startswith("CALL ")
+        ]
+        self.assertEqual(len(calls), 2)
+        for item in calls:
+            self.assertEqual(
+                item.args, ("CALL GET_PIPELINE_RUN(?, ?, ?, ?)", (*SCOPE, RUN_ID))
+            )
+        self.assertEqual(json.loads(output.getvalue())["runId"], RUN_ID)
+
+    def test_cli_rejects_both_sources_before_connecting(self):
+        argv = [
+            "smoke.py",
+            "--pipeline",
+            PIPELINE,
+            "--run-id",
+            RUN_ID,
+            "--parameters-file",
+            "inputs.json",
+            "--expected-status",
+            "Succeeded",
+        ]
+        with (
+            patch.object(smoke.sys, "argv", argv),
+            patch.object(smoke, "connector") as connector,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            smoke.main()
+        self.assertEqual(stopped.exception.code, 2)
+        connector.connect.assert_not_called()
+
     def test_mismatched_target_fails_before_reporting_an_outcome(self):
         self.cursor.fetchone.side_effect = [
             ({"runId": RUN_ID},),

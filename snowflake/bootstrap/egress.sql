@@ -37,9 +37,15 @@ BEGIN
     ALLOWED_AUTHENTICATION_SECRETS = ({{ db }}.API.ADF_IDENTITY)
     ALLOWED_API_AUTHENTICATION_INTEGRATIONS = NONE
     ENABLED = TRUE;
-  -- Grant. Only the procedure owner needs direct integration access and permission to bind the secret.
+  -- Grant. The procedure owner binds the WIF credential with READ and uses it to issue tokens with USAGE.
   GRANT USAGE ON INTEGRATION {{ db }}_ADF_EGRESS TO ROLE {{ owner }};
-  GRANT READ ON SECRET {{ db }}.API.ADF_IDENTITY TO ROLE {{ owner }};
+  GRANT READ, USAGE ON SECRET {{ db }}.API.ADF_IDENTITY TO ROLE {{ owner }};
+  -- Read only. Verify each grant on the exact secret before the caller starts using the procedures.
+  SHOW GRANTS ON SECRET {{ db }}.API.ADF_IDENTITY;
+  shown := SQLID;
+  SELECT COUNT(DISTINCT "privilege") INTO :verified FROM TABLE(RESULT_SCAN(:shown))
+   WHERE "grantee_name" = '{{ owner }}' AND "privilege" IN ('READ', 'USAGE');
+  IF (verified != 2) THEN RAISE invalid; END IF;
   RETURN 'Verified egress, secret binding and deployment role grants';
 END;
 $$;

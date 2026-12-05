@@ -1,4 +1,4 @@
-"""Start one operator-selected ADF pipeline through Snowflake and verify its outcome."""
+"""Verify an ADF pipeline outcome through Snowflake using an existing run or one new start."""
 
 import argparse
 import json
@@ -124,6 +124,16 @@ def run_smoke(
         ) from None
 
     print(f"ADF accepted run {run_id}.", file=sys.stderr, flush=True)
+    return monitor_run(cursor, scope, pipeline, run_id, expected)
+
+
+def monitor_run(
+    cursor: Cursor,
+    scope: tuple[str, str, str],
+    pipeline: str,
+    run_id: str,
+    expected: str,
+) -> dict:
     deadline = time.monotonic() + POLL_TIMEOUT
     last_status = "awaiting first status"
     while (remaining := deadline - time.monotonic()) > 0:
@@ -169,12 +179,12 @@ def run_smoke(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--pipeline", required=True, help="Name of the ADF pipeline to start"
+    parser.add_argument("--pipeline", required=True, help="Name of the ADF pipeline")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--parameters-file", type=Path, help="Start once using this JSON object"
     )
-    parser.add_argument(
-        "--parameters-file", type=Path, required=True, help="Path to a JSON object"
-    )
+    source.add_argument("--run-id", type=UUID, help="Monitor this existing ADF run")
     parser.add_argument(
         "--expected-status", required=True, choices=["Succeeded", "Failed"]
     )
@@ -182,7 +192,11 @@ def main() -> int:
     try:
         if not args.pipeline.strip():
             raise SmokeError("Supply the name of the pipeline to start.")
-        payload = read_payload(args.parameters_file)
+        payload = (
+            read_payload(args.parameters_file)
+            if args.parameters_file is not None
+            else None
+        )
         account = os.environ["SNOWFLAKE_ACCOUNT"]
         database = os.environ["SNOWFLAKE_DATABASE"].upper()
         warehouse = os.environ["SNOWFLAKE_WAREHOUSE"].upper()
@@ -232,9 +246,14 @@ def main() -> int:
                 raise SmokeError(
                     "The session did not select the configured database, API schema, caller role and warehouse."
                 )
-            result = run_smoke(
-                cursor, scope, args.pipeline, payload, args.expected_status
-            )
+            if payload is None:
+                result = monitor_run(
+                    cursor, scope, args.pipeline, str(args.run_id), args.expected_status
+                )
+            else:
+                result = run_smoke(
+                    cursor, scope, args.pipeline, payload, args.expected_status
+                )
     except SmokeError as error:
         parser.exit(1, f"{error}\n")
     except (DatabaseError, OSError) as error:

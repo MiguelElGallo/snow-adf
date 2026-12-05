@@ -10,6 +10,9 @@ parameters:
   - name: parametersJson
     type: string
     default: ''
+  - name: runId
+    type: string
+    default: ''
   - name: expectedStatus
     type: string
     default: ''
@@ -75,4 +78,5 @@ jobs:
             # Encode literal dollar signs before Azure Pipelines expands runtime variables.
             SMOKE_PIPELINE_JSON: ${{ replace(convertToJson(parameters.pipelineName), '$', '\u0024') }}
             SMOKE_PARAMETERS_JSON: ${{ replace(parameters.parametersJson, '$', '\u0024') }}
+            SMOKE_RUN_ID: ${{ replace(parameters.runId, '$', '\u0024') }}
             SMOKE_EXPECTED_STATUS: ${{ parameters.expectedStatus }}

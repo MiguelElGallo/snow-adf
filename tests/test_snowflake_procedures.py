@@ -235,6 +235,26 @@ class DcmTests(unittest.TestCase):
 
 
 class BootstrapAuditTests(unittest.TestCase):
+    def test_only_the_procedure_owner_can_bind_and_use_the_workload_secret(self):
+        config = {
+            "db": "ALTERNATE_DB",
+            "owner": "ALTERNATE_DB_OWNER",
+            "marker": "snow-adf/ALTERNATE_DB",
+        }
+        sql = deploy.bootstrap_sql("egress", config)
+        grants = [
+            line.strip()
+            for line in sql.splitlines()
+            if line.strip().startswith("GRANT") and "ON SECRET" in line
+        ]
+        self.assertEqual(
+            grants,
+            [
+                "GRANT READ, USAGE ON SECRET ALTERNATE_DB.API.ADF_IDENTITY TO ROLE ALTERNATE_DB_OWNER;"
+            ],
+        )
+        self.assertIn("SHOW GRANTS ON SECRET ALTERNATE_DB.API.ADF_IDENTITY", sql)
+
     def test_inline_egress_plan_uses_native_changeset_and_query_id(self):
         report = {
             "version": 2,
