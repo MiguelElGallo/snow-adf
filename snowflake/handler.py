@@ -1,9 +1,7 @@
 """Snowflake-hosted Azure Data Factory procedure handlers."""
 
-import http.client
 import json
 import re
-from contextlib import closing
 from urllib.parse import quote, urlencode
 from uuid import UUID, uuid4
 
@@ -12,6 +10,7 @@ RUNTIME_CLIENT_ID = "{{ runtime_client_id }}"
 API_VERSION = "api-version=2018-06-01"
 ARM_HOST = "management.azure.com"
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+CONNECT_READ_TIMEOUT = (5, 25)
 
 
 def canonical_uuid(value, name):
@@ -44,11 +43,63 @@ def resource_path(subscription_id, resource_group, data_factory_name):
     )
 
 
+def http_session():
+    import requests  # ty: ignore[unresolved-import]
+
+    client = requests.Session()
+    # Snowflake can supply proxy and CA settings through the execution environment.
+    client.trust_env = True
+    client.mount("https://", requests.adapters.HTTPAdapter(max_retries=0))
+    return client
+
+
+def transport_diagnostic(error):
+    # Requests wraps urllib3, socket and TLS failures. Retain machine-readable
+    # types and numbers only; exception messages can contain credentialed URLs.
+    pending = [error]
+    seen = set()
+    details = []
+    while pending and len(seen) < 8:
+        item = pending.pop()
+        if not isinstance(item, BaseException) or id(item) in seen:
+            continue
+        seen.add(id(item))
+        category = type(item).__name__
+        for field in ("errno", "verify_code"):
+            value = getattr(item, field, None)
+            if type(value) is int:
+                category += f" {field}={value}"
+        if category not in details:
+            details.append(category)
+        pending.extend(
+            [
+                item.__context__,
+                item.__cause__,
+                getattr(item, "reason", None),
+                *item.args,
+            ]
+        )
+    return " / ".join(details)
+
+
+def read_json(response):
+    data = bytearray()
+    for chunk in response.iter_content(chunk_size=65536):
+        if len(data) + len(chunk) > MAX_RESPONSE_BYTES:
+            return None
+        data.extend(chunk)
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+
+
 def request_json(operation, method, host, path, body=None, headers=None):
     """Make one HTTPS request. Never follow a redirect or replay a createRun."""
     request_id = str(uuid4())
     request_headers = {
         "Accept": "application/json",
+        "Accept-Encoding": "identity",
         "x-ms-client-request-id": request_id,
     }
     request_headers.update(headers or {})
@@ -57,21 +108,38 @@ def request_json(operation, method, host, path, body=None, headers=None):
         if operation == "ADF_START"
         else ""
     )
+
+    def reject_redirect(response, **_):
+        # Requests prepares a possible next request even with redirects disabled.
+        # Reject redirect responses here so their bodies are never buffered.
+        if response.is_redirect:
+            response.close()
+            raise RuntimeError(
+                f"{operation} HTTP {response.status_code}; request {request_id}."
+            )
+        return response
+
     try:
-        with closing(http.client.HTTPSConnection(host, timeout=20)) as connection:
-            connection.request(method, path, body=body, headers=request_headers)
-            response = connection.getresponse()
-            status = response.status
-            data = response.read(MAX_RESPONSE_BYTES + 1)
-            retry_after = response.getheader("Retry-After")
-    except (OSError, http.client.HTTPException):
+        with (
+            http_session() as client,
+            client.request(
+                method,
+                f"https://{host}{path}",
+                data=body,
+                headers=request_headers,
+                timeout=CONNECT_READ_TIMEOUT,
+                allow_redirects=False,
+                stream=True,
+                hooks={"response": reject_redirect},
+            ) as response,
+        ):
+            status = response.status_code
+            retry_after = response.headers.get("Retry-After")
+            payload = read_json(response)
+    except OSError as error:
         raise RuntimeError(
-            f"{operation} transport error; request {request_id}.{uncertain}"
+            f"{operation} transport error ({transport_diagnostic(error)}); request {request_id}.{uncertain}"
         ) from None
-    try:
-        payload = json.loads(data) if len(data) <= MAX_RESPONSE_BYTES else None
-    except (ValueError, RecursionError):
-        payload = None
     if status != 200:
         detail = ""
         if isinstance(payload, dict):
@@ -79,6 +147,13 @@ def request_json(operation, method, host, path, body=None, headers=None):
             code = error.get("code") if isinstance(error, dict) else error
             if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", code):
                 detail = f" ({code})"
+            codes = payload.get("error_codes")
+            if operation == "ENTRA_TOKEN" and isinstance(codes, list):
+                detail += "".join(
+                    f" AADSTS{item}"
+                    for item in codes[:5]
+                    if type(item) is int and 0 < item < 10**10
+                )
         retry = (
             f" Retry-After={retry_after}s."
             if retry_after and retry_after.isdecimal()

@@ -1,13 +1,13 @@
-import http.client
 import io
 import json
+import ssl
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import parse_qs
 
 from scripts import snowflake_deploy as deploy
@@ -156,35 +156,90 @@ class ProcedureTests(unittest.TestCase):
         )
 
     def test_ambiguous_starts_are_never_replayed(self):
-        connection = Mock()
-        connection.getresponse.side_effect = http.client.RemoteDisconnected("dropped")
+        context = MagicMock()
+        client = context.__enter__.return_value
+        certificate = ssl.SSLCertVerificationError(
+            1, "private endpoint with private assertion"
+        )
+        certificate.verify_code = 20
+        client.request.side_effect = ConnectionError(certificate)
         with (
-            patch.object(
-                handler.http.client, "HTTPSConnection", return_value=connection
-            ),
-            self.assertRaisesRegex(RuntimeError, "Check Data Factory Monitor"),
+            patch.object(handler, "http_session", return_value=context),
+            self.assertRaisesRegex(
+                RuntimeError, "Check Data Factory Monitor"
+            ) as caught,
         ):
             handler.request_json("ADF_START", "POST", "management.azure.com", "/")
-        connection.request.assert_called_once()
-        connection.close.assert_called_once()
+        client.request.assert_called_once()
+        context.__exit__.assert_called_once()
+        self.assertIn("SSLCertVerificationError", str(caught.exception))
+        self.assertIn("verify_code=20", str(caught.exception))
+        self.assertNotIn("private", str(caught.exception))
 
     def test_redirect_is_not_followed_and_errors_do_not_echo_parameters(self):
-        connection = Mock()
-        response = connection.getresponse.return_value
-        response.status = 307
-        response.getheader.return_value = None
-        response.read.return_value = (
-            b'{"error":{"code":"BadRequest","message":"secret filename"}}'
-        )
+        context = MagicMock()
+        client = context.__enter__.return_value
+        response = Mock(status_code=307, is_redirect=True)
+
+        def redirect(method, url, **options):
+            return options["hooks"]["response"](response)
+
+        client.request.side_effect = redirect
         with (
-            patch.object(
-                handler.http.client, "HTTPSConnection", return_value=connection
-            ),
+            patch.object(handler, "http_session", return_value=context),
             self.assertRaisesRegex(RuntimeError, "ADF_START HTTP 307") as error,
         ):
-            handler.request_json("ADF_START", "POST", "management.azure.com", "/")
+            handler.request_json(
+                "ADF_START", "POST", "management.azure.com", "/", b"secret filename"
+            )
         self.assertNotIn("secret filename", str(error.exception))
-        connection.request.assert_called_once()
+        response.close.assert_called_once()
+        client.request.assert_called_once()
+        self.assertIs(client.request.call_args.kwargs["allow_redirects"], False)
+        self.assertIs(client.request.call_args.kwargs["stream"], True)
+        self.assertEqual(client.request.call_args.kwargs["timeout"], (5, 25))
+        response.iter_content.assert_not_called()
+
+    def test_entra_error_reports_public_provider_code_without_body(self):
+        context = MagicMock()
+        client = context.__enter__.return_value
+        response = client.request.return_value.__enter__.return_value
+        response.status_code = 401
+        response.headers = {}
+        response.iter_content.return_value = [
+            b'{"error":"invalid_client","error_codes":[70021],"error_description":"SECRET"}'
+        ]
+        with (
+            patch.object(handler, "http_session", return_value=context),
+            self.assertRaises(RuntimeError) as error,
+        ):
+            handler.request_json(
+                "ENTRA_TOKEN", "POST", "login.microsoftonline.com", "/token"
+            )
+        self.assertIn("AADSTS70021", str(error.exception))
+        self.assertNotIn("SECRET", str(error.exception))
+
+    def test_streamed_json_bounds_decoded_response_and_stops_reading(self):
+        response = Mock()
+
+        def chunks():
+            yield b'{"key":'
+            yield b'"value"}'
+            raise AssertionError("Oversized response should already be closed")
+
+        response.iter_content.return_value = chunks()
+        with patch.object(handler, "MAX_RESPONSE_BYTES", 8):
+            self.assertIsNone(handler.read_json(response))
+
+    def test_session_keeps_host_environment_and_disables_transport_retries(self):
+        requests = Mock()
+        with patch.dict("sys.modules", {"requests": requests}):
+            client = handler.http_session()
+        self.assertIs(client.trust_env, True)
+        requests.adapters.HTTPAdapter.assert_called_once_with(max_retries=0)
+        client.mount.assert_called_once_with(
+            "https://", requests.adapters.HTTPAdapter.return_value
+        )
 
 
 class DcmTests(unittest.TestCase):
