@@ -1,7 +1,12 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["PyYAML==6.0.2"]
+# [tool.ty.environment]
+# root = ["..", "."]
+# ///
 """Enroll existing Azure Repos YAML definitions and their project-specific settings."""
 
 import argparse
-import json
 from pathlib import Path
 from urllib.parse import quote
 
@@ -25,8 +30,10 @@ else:
     )
 
 if __package__:
+    from .installation import MODEL, is_placeholder, load_settings, require_private_path
     from .pipeline_folders import enroll_definitions, normalize_folder
 else:
+    from installation import MODEL, is_placeholder, load_settings, require_private_path
     from pipeline_folders import enroll_definitions, normalize_folder
 
 
@@ -85,7 +92,11 @@ def register(
         or any(not isinstance(v, str) or not v.strip() for v in settings.values())
     ):
         raise ValueError(
-            "Use the target settings and optional identity names in settings.example.json"
+            f"Use the target settings and optional identity names in {MODEL}."
+        )
+    if any(is_placeholder(value) for value in settings.values()):
+        raise ValueError(
+            f"Replace the <placeholders> from {MODEL} before registration."
         )
     settings = {**IDENTITY_NAMES, **settings}
     project = ado.request("projects/" + quote(ado.project, safe=""), org=True)
@@ -143,12 +154,14 @@ def register(
         print(f"Verified {folder}\\{name} (definition {number}).", flush=True)
 
 
-if __name__ == "__main__":
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--organization", required=True)
     parser.add_argument("--project", required=True)
     parser.add_argument("--repository", default="snow-adf")
-    parser.add_argument("--settings", type=Path)
+    parser.add_argument(
+        "--settings", type=Path, help="Private installation YAML or legacy flat JSON"
+    )
     parser.add_argument("--folder", help="Azure DevOps Pipelines GUI folder")
     parser.add_argument(
         "--definitions-only",
@@ -168,11 +181,23 @@ if __name__ == "__main__":
         ).strip()
         or "\\Snow ADF"
     )
+    settings = None
+    if args.settings is not None and not args.definitions_only:
+        path = args.settings.expanduser().absolute()
+        require_private_path(path)
+        settings = load_settings(path)
     register(
         DevOps(args.organization, args.project),
         args.repository,
-        json.loads(args.settings.read_text()) if args.settings is not None else None,
+        settings,
         normalize_folder(chosen_folder),
         definitions_only=args.definitions_only,
         verify_existing=args.verify_existing,
     )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError) as error:
+        raise SystemExit(str(error)) from None

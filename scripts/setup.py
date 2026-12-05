@@ -1,3 +1,9 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["PyYAML==6.0.2"]
+# [tool.ty.environment]
+# root = ["..", "."]
+# ///
 """Interactively preview identity changes and queue the Azure DevOps bootstrap."""
 
 import argparse
@@ -6,7 +12,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -16,12 +21,28 @@ if __package__:
     from .ado import BOOTSTRAP_POOL, DevOps, az
     from .azure_setup import CI_DEFAULT, RUNTIME_DEFAULT
     from .bootstrap import AUDIENCE_APP, audience_application
+    from .installation import (
+        MODEL,
+        default_path,
+        is_placeholder,
+        load_settings,
+        require_private_path,
+        save_settings,
+    )
     from .operator_log import announce, format_command
     from .pipeline_folders import PRODUCT_PIPELINES, inspect_folder, normalize_folder
 else:
     from ado import BOOTSTRAP_POOL, DevOps, az
     from azure_setup import CI_DEFAULT, RUNTIME_DEFAULT
     from bootstrap import AUDIENCE_APP, audience_application
+    from installation import (
+        MODEL,
+        default_path,
+        is_placeholder,
+        load_settings,
+        require_private_path,
+        save_settings,
+    )
     from operator_log import announce, format_command
     from pipeline_folders import PRODUCT_PIPELINES, inspect_folder, normalize_folder
 
@@ -104,24 +125,13 @@ def select_folder(
     return folder, state.managed
 
 
-def load_settings(path: Path) -> dict[str, str]:
-    if not path.exists():
-        return {}
-    existing = json.loads(path.read_text())
-    if (
-        not isinstance(existing, dict)
-        or set(existing) - FIELDS.keys()
-        or not all(isinstance(v, str) for v in existing.values())
-    ):
-        raise ValueError(
-            f"{path} contains other settings. Choose a separate --settings file."
-        )
-    return existing
-
-
 def collect_settings(previous: dict[str, str]) -> dict[str, str]:
-    defaults = DEFAULTS | previous
+    defaults = DEFAULTS | {
+        key: value for key, value in previous.items() if not is_placeholder(value)
+    }
     settings = {key: ask(label, defaults.get(key, "")) for key, label in FIELDS.items()}
+    if any(is_placeholder(value) for value in settings.values()):
+        raise ValueError("Replace every <placeholder> with an installation value.")
     settings["ADF_SUBSCRIPTION_ID"] = str(UUID(settings["ADF_SUBSCRIPTION_ID"]))
     names = (settings["ADF_CI_IDENTITY_NAME"], settings["ADF_RUNTIME_IDENTITY_NAME"])
     if any(
@@ -135,22 +145,6 @@ def collect_settings(previous: dict[str, str]) -> dict[str, str]:
             "Choose distinct managed identity names for release and runtime."
         )
     return settings
-
-
-def save_settings(path: Path, settings: dict[str, str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, delete=False
-    ) as handle:
-        temporary = Path(handle.name)
-    try:
-        temporary.write_text(json.dumps(settings, indent=2) + "\n")
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
-    if load_settings(path) != settings:
-        raise RuntimeError(f"Local settings readback failed at {path}.")
-    print(f"Verified eight settings in {path}.")
 
 
 def preview_directory(settings: dict[str, str]) -> None:
@@ -416,7 +410,8 @@ def main() -> None:
     parser.add_argument(
         "--settings",
         type=Path,
-        default=Path.home() / ".config" / "snow-adf" / "settings.json",
+        default=default_path(),
+        help="Private installation YAML or legacy flat JSON (default: %(default)s)",
     )
     args = parser.parse_args()
     ado = DevOps(
@@ -428,7 +423,9 @@ def main() -> None:
         confirm_registration(ado, args.repository, folder, managed, None)
         return
     path = args.settings.expanduser().absolute()
+    require_private_path(path)
     previous = load_settings(path)
+    print(f"Installation model: {MODEL}\nPrivate settings file: {path}")
     print(
         f"Snowflake owns the published workload-identity application {AUDIENCE_APP}. Azure DevOps deploys to Snowflake with one customer-named managed identity. The procedures use a second customer-named identity to start and read runs in the selected factory."
     )

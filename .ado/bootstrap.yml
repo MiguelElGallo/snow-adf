@@ -9,7 +9,7 @@ parameters:
     values: [preview, foundation, complete]
 
 variables:
-  - group: snow-adf
+  - template: variables/runtime.yml
 
 pool:
   name: snow-adf-bootstrap

@@ -1,0 +1,124 @@
+"""Private installation variables shared by the setup and registration commands."""
+
+import json
+import os
+import subprocess
+import tempfile
+from importlib import import_module
+from pathlib import Path
+
+if __package__:
+    from .ado import IDENTITY_NAMES, TARGET_SETTINGS
+else:
+    from ado import IDENTITY_NAMES, TARGET_SETTINGS
+
+PROJECT = Path(__file__).resolve().parents[1]
+MODEL = Path(".ado/variables/installation.example.yml")
+LOCAL_COPY = Path(".ado/variables/installation.local.yml")
+
+
+def default_path() -> Path:
+    directory = Path.home() / ".config" / "snow-adf"
+    preferred = directory / "installation.yml"
+    legacy = directory / "settings.json"
+    return legacy if legacy.is_file() and not preferred.exists() else preferred
+
+
+def require_private_path(path: Path) -> None:
+    """Keep operator values out of the product's Git index, including through links."""
+    for location in dict.fromkeys((path.absolute(), path.resolve())):
+        if not location.is_relative_to(PROJECT):
+            continue
+        relative = location.relative_to(PROJECT)
+        if (PROJECT / ".git").exists():
+            # A tracked file fails check-ignore even if a later rule matches its name.
+            ignored = (
+                subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(PROJECT),
+                        "check-ignore",
+                        "--quiet",
+                        "--",
+                        str(relative),
+                    ],
+                    check=False,
+                    capture_output=True,
+                ).returncode
+                == 0
+            )
+        else:
+            ignored = relative == LOCAL_COPY
+        if not ignored:
+            raise ValueError(
+                f"Installation values require a Git-ignored file. {relative} is tracked or eligible for commit. "
+                f"Copy {MODEL} to {LOCAL_COPY} or choose a --settings path outside the checkout."
+            )
+
+
+def yaml_parser():
+    try:
+        return import_module("yaml")
+    except ModuleNotFoundError:
+        raise RuntimeError(
+            "YAML settings need PyYAML. Run the command with uv run, for example "
+            "'uv run scripts/setup.py', or install PyYAML==6.0.2 in your Python environment."
+        ) from None
+
+
+def load_settings(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    source = path.read_text(encoding="utf-8")
+    if path.suffix.lower() in {".yml", ".yaml"}:
+        yaml = yaml_parser()
+        try:
+            document = yaml.safe_load(source)
+        except yaml.YAMLError:
+            raise ValueError(f"{path} contains invalid YAML.") from None
+        if not isinstance(document, dict) or set(document) != {"variables"}:
+            raise ValueError(
+                f"Use a single 'variables' mapping in {path}, as shown in {MODEL}."
+            )
+        values = document["variables"]
+    else:
+        values = json.loads(source)
+    if (
+        not isinstance(values, dict)
+        or set(values) - (TARGET_SETTINGS | IDENTITY_NAMES.keys())
+        or not all(isinstance(value, str) for value in values.values())
+    ):
+        raise ValueError(
+            f"{path} contains other settings. Choose a separate --settings file."
+        )
+    return values
+
+
+def is_placeholder(value: str) -> bool:
+    return "<" in value or ">" in value
+
+
+def save_settings(path: Path, settings: dict[str, str]) -> None:
+    require_private_path(path)
+    if path.suffix.lower() in {".yml", ".yaml"}:
+        contents = yaml_parser().safe_dump(
+            {"variables": settings}, allow_unicode=True, sort_keys=False
+        )
+    else:
+        contents = json.dumps(settings, indent=2) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(contents)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    if load_settings(path) != settings:
+        raise RuntimeError(f"Local settings readback failed at {path}.")
+    print(f"Verified {len(settings)} installation variables in {path}.")

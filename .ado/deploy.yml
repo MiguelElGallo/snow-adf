@@ -13,7 +13,7 @@ parameters:
     default: hosted
 
 variables:
-  - group: snow-adf
+  - template: variables/runtime.yml
 
 jobs:
   - template: templates/release-job.yml
