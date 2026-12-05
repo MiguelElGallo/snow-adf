@@ -267,6 +267,21 @@ def egress_plan(db):
     """
 
 
+def check_egress_plan(rows):
+    # Inline plans return a versioned changeset. Registered projects also
+    # supply a status field in their output artifact.
+    report = json.loads(rows[0]["result"])
+    show_query_id(report, "Egress capability plan")
+    if (
+        report.get("metadata", {}).get("command") != "PLAN"
+        or not isinstance(report.get("changeset"), list)
+        or report.get("status", "SUCCESSFUL") != "SUCCESSFUL"
+    ):
+        raise ValueError(
+            "Snowflake did not return a successful egress capability plan."
+        )
+
+
 def named_object(kind, name, columns, scope=""):
     # All arguments come from validated names or these fixed metadata queries.
     return f"""SHOW {kind} LIKE '{name}' {scope}
@@ -428,12 +443,7 @@ def bootstrap(command, config, output):
             admin=True,
             purpose="Simulate the egress rule and integration to verify account support before changing either.",
         )
-        report = json.loads(rows[0]["result"])
-        show_query_id(report, "Egress capability plan")
-        if report.get("status") != "SUCCESSFUL":
-            raise ValueError(
-                f"Snowflake egress capability plan returned status {report.get('status')}."
-            )
+        check_egress_plan(rows)
     query(
         config,
         bootstrap_sql(command, config),
@@ -643,8 +653,8 @@ def release(config, *, deploy):
         def plan():
             plan_command = [*command, "dcm", "plan", *args, "--save-output"]
             announce(
-                "READ ONLY DCM PLAN",
-                "Calculate changes against the registered project.",
+                "DCM PLAN",
+                "Upload sources to session-scoped temporary stages and calculate changes against the registered project.",
                 shlex.join(plan_command),
             )
             execute(plan_command, cwd=path, env=env)

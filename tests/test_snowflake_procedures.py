@@ -225,6 +225,20 @@ class DcmTests(unittest.TestCase):
 
 
 class BootstrapAuditTests(unittest.TestCase):
+    def test_inline_egress_plan_uses_native_changeset_and_query_id(self):
+        report = {
+            "version": 2,
+            "metadata": {"query_id": "example-query", "command": "PLAN"},
+            "changeset": [],
+        }
+        with redirect_stdout(io.StringIO()) as log:
+            deploy.check_egress_plan([{"result": json.dumps(report)}])
+        self.assertIn("example-query", log.getvalue())
+        with redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            deploy.check_egress_plan(
+                [{"result": json.dumps({**report, "status": "FAILED"})}]
+            )
+
     def test_preview_reads_only_metadata_and_labels_unresolved_identity(self):
         env = {
             "SNOWFLAKE_ACCOUNT": "MYORG-MYACCOUNT",
