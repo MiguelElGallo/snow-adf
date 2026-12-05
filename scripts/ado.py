@@ -109,40 +109,44 @@ class DevOps:
     ) -> None:
         route = f"pipelines/pipelinepermissions/{kind}/{resource_id}"
         version = "7.1-preview.1"
-        state = self.request(
-            route,
-            version=version,
-            purpose=f"Check which pipelines can use {kind} {resource_id}.",
+
+        def read_permissions(purpose: str) -> set[int]:
+            state = self.request(route, version=version, purpose=purpose)
+            if state.get("allPipelines", {}).get("authorized"):
+                raise ValueError(
+                    f"{kind} {resource_id} is open to every pipeline. Restrict its pipeline permissions first."
+                )
+            granted = {
+                item["id"]
+                for item in state.get("pipelines", [])
+                if item.get("authorized")
+            }
+            extra = granted.difference(definitions)
+            if exclusive and extra:
+                raise ValueError(
+                    f"{kind} {resource_id} authorizes additional pipelines {sorted(extra)}. Review those permissions before continuing."
+                )
+            return granted
+
+        authorized = read_permissions(
+            f"Check which pipelines can use {kind} {resource_id}."
         )
-        if state.get("allPipelines", {}).get("authorized"):
-            raise ValueError(
-                f"{kind} {resource_id} is open to every pipeline. Restrict its pipeline permissions first."
-            )
-        authorized = {
-            item["id"] for item in state.get("pipelines", []) if item.get("authorized")
-        }
-        if exclusive and authorized.difference(definitions):
-            raise ValueError(
-                f"{kind} {resource_id} already authorizes additional pipelines {sorted(authorized.difference(definitions))}. Review those permissions before continuing."
-            )
         missing = [i for i in definitions if i not in authorized]
         print(
             f"Currently authorized on {kind} {resource_id}: {sorted(authorized)}. Requested pipeline IDs: {definitions}.",
             flush=True,
         )
         if missing:
-            state = self.request(
+            self.request(
                 route,
                 "PATCH",
                 {"pipelines": [{"id": i, "authorized": True} for i in missing]},
                 version=version,
                 purpose=f"Authorize only the listed additional pipeline IDs {missing} on {kind} {resource_id}.",
             )
-            granted = {
-                item["id"]
-                for item in state.get("pipelines", [])
-                if item.get("authorized")
-            }
+            granted = read_permissions(
+                f"Read back the effective pipeline permissions on {kind} {resource_id}."
+            )
             if not set(definitions).issubset(granted):
                 raise RuntimeError(
                     f"Pipeline authorization did not persist for {kind} {resource_id}"
