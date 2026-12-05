@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs
 
 from scripts import snowflake_deploy as deploy
@@ -156,61 +156,63 @@ class ProcedureTests(unittest.TestCase):
         )
 
     def test_ambiguous_starts_are_never_replayed(self):
-        context = MagicMock()
-        client = context.__enter__.return_value
+        client = Mock()
         certificate = ssl.SSLCertVerificationError(
             1, "private endpoint with private assertion"
         )
         certificate.verify_code = 20
         client.request.side_effect = ConnectionError(certificate)
         with (
-            patch.object(handler, "http_session", return_value=context),
+            patch.object(handler, "tls_context"),
+            patch.object(handler.http.client, "HTTPSConnection", return_value=client),
             self.assertRaisesRegex(
                 RuntimeError, "Check Data Factory Monitor"
             ) as caught,
         ):
             handler.request_json("ADF_START", "POST", "management.azure.com", "/")
         client.request.assert_called_once()
-        context.__exit__.assert_called_once()
+        client.close.assert_called_once()
         self.assertIn("SSLCertVerificationError", str(caught.exception))
         self.assertIn("verify_code=20", str(caught.exception))
+        self.assertIn("unable to get local issuer certificate", str(caught.exception))
         self.assertNotIn("private", str(caught.exception))
 
     def test_redirect_is_not_followed_and_errors_do_not_echo_parameters(self):
-        context = MagicMock()
-        client = context.__enter__.return_value
-        response = Mock(status_code=307, is_redirect=True)
-
-        def redirect(method, url, **options):
-            return options["hooks"]["response"](response)
-
-        client.request.side_effect = redirect
+        client = Mock()
+        response = client.getresponse.return_value
+        response.status = 307
+        response.getheader.return_value = None
+        response.read.return_value = (
+            b'{"error":{"code":"BadRequest","message":"secret filename"}}'
+        )
         with (
-            patch.object(handler, "http_session", return_value=context),
+            patch.object(handler, "tls_context") as context,
+            patch.object(
+                handler.http.client, "HTTPSConnection", return_value=client
+            ) as connection,
             self.assertRaisesRegex(RuntimeError, "ADF_START HTTP 307") as error,
         ):
             handler.request_json(
                 "ADF_START", "POST", "management.azure.com", "/", b"secret filename"
             )
         self.assertNotIn("secret filename", str(error.exception))
-        response.close.assert_called_once()
+        client.close.assert_called_once()
         client.request.assert_called_once()
-        self.assertIs(client.request.call_args.kwargs["allow_redirects"], False)
-        self.assertIs(client.request.call_args.kwargs["stream"], True)
-        self.assertEqual(client.request.call_args.kwargs["timeout"], (5, 25))
-        response.iter_content.assert_not_called()
+        connection.assert_called_once_with(
+            "management.azure.com", timeout=20, context=context.return_value
+        )
 
     def test_entra_error_reports_public_provider_code_without_body(self):
-        context = MagicMock()
-        client = context.__enter__.return_value
-        response = client.request.return_value.__enter__.return_value
-        response.status_code = 401
-        response.headers = {}
-        response.iter_content.return_value = [
-            b'{"error":"invalid_client","error_codes":[70021],"error_description":"SECRET"}'
-        ]
+        client = Mock()
+        response = client.getresponse.return_value
+        response.status = 401
+        response.getheader.return_value = None
+        response.read.return_value = b'{"error":"invalid_client","error_codes":[70021],"error_description":"SECRET"}'
         with (
-            patch.object(handler, "http_session", return_value=context),
+            patch.object(handler, "tls_context") as context,
+            patch.object(
+                handler.http.client, "HTTPSConnection", return_value=client
+            ) as connection,
             self.assertRaises(RuntimeError) as error,
         ):
             handler.request_json(
@@ -218,28 +220,34 @@ class ProcedureTests(unittest.TestCase):
             )
         self.assertIn("AADSTS70021", str(error.exception))
         self.assertNotIn("SECRET", str(error.exception))
+        connection.assert_called_once_with(
+            "login.microsoftonline.com", timeout=20, context=context.return_value
+        )
 
-    def test_streamed_json_bounds_decoded_response_and_stops_reading(self):
+    def test_oversized_response_is_read_once_with_a_byte_limit(self):
         response = Mock()
-
-        def chunks():
-            yield b'{"key":'
-            yield b'"value"}'
-            raise AssertionError("Oversized response should already be closed")
-
-        response.iter_content.return_value = chunks()
+        response.read.return_value = b"123456789"
         with patch.object(handler, "MAX_RESPONSE_BYTES", 8):
             self.assertIsNone(handler.read_json(response))
+        response.read.assert_called_once_with(9)
 
-    def test_session_keeps_host_environment_and_disables_transport_retries(self):
-        requests = Mock()
-        with patch.dict("sys.modules", {"requests": requests}):
-            client = handler.http_session()
-        self.assertIs(client.trust_env, True)
-        requests.adapters.HTTPAdapter.assert_called_once_with(max_retries=0)
-        client.mount.assert_called_once_with(
-            "https://", requests.adapters.HTTPAdapter.return_value
-        )
+    def test_tls_context_uses_certifi_even_when_the_environment_points_elsewhere(self):
+        certifi = Mock()
+        certifi.where.return_value = "/installed/certifi/cacert.pem"
+        handler.tls_context.cache_clear()
+        self.addCleanup(handler.tls_context.cache_clear)
+        with (
+            patch.dict("sys.modules", {"certifi": certifi}),
+            patch.dict(
+                "os.environ",
+                {"SSL_CERT_FILE": "/wrong.pem", "REQUESTS_CA_BUNDLE": "/wrong.pem"},
+            ),
+            patch.object(handler.ssl, "create_default_context") as create,
+        ):
+            self.assertIs(handler.tls_context(), create.return_value)
+            self.assertIs(handler.tls_context(), create.return_value)
+        create.assert_called_once_with(cafile=certifi.where.return_value)
+        certifi.where.assert_called_once_with()
 
 
 class DcmTests(unittest.TestCase):

@@ -1,7 +1,11 @@
 """Snowflake-hosted Azure Data Factory procedure handlers."""
 
+import http.client
 import json
 import re
+import ssl
+from contextlib import closing
+from functools import cache
 from urllib.parse import quote, urlencode
 from uuid import UUID, uuid4
 
@@ -10,7 +14,6 @@ RUNTIME_CLIENT_ID = "{{ runtime_client_id }}"
 API_VERSION = "api-version=2018-06-01"
 ARM_HOST = "management.azure.com"
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-CONNECT_READ_TIMEOUT = (5, 25)
 
 
 def canonical_uuid(value, name):
@@ -43,19 +46,15 @@ def resource_path(subscription_id, resource_group, data_factory_name):
     )
 
 
-def http_session():
-    import requests  # ty: ignore[unresolved-import]
+@cache
+def tls_context():
+    import certifi
 
-    client = requests.Session()
-    # Snowflake can supply proxy and CA settings through the execution environment.
-    client.trust_env = True
-    client.mount("https://", requests.adapters.HTTPAdapter(max_retries=0))
-    return client
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 def transport_diagnostic(error):
-    # Requests wraps urllib3, socket and TLS failures. Retain machine-readable
-    # types and numbers only; exception messages can contain credentialed URLs.
+    # Whitelist diagnostics, as exception text can include sensitive request data.
     pending = [error]
     seen = set()
     details = []
@@ -69,6 +68,11 @@ def transport_diagnostic(error):
             value = getattr(item, field, None)
             if type(value) is int:
                 category += f" {field}={value}"
+        if isinstance(item, ssl.SSLCertVerificationError):
+            if getattr(item, "verify_code", None) == 20:
+                category += " (unable to get local issuer certificate)"
+            else:
+                category += " (certificate verification failed)"
         if category not in details:
             details.append(category)
         pending.extend(
@@ -83,11 +87,9 @@ def transport_diagnostic(error):
 
 
 def read_json(response):
-    data = bytearray()
-    for chunk in response.iter_content(chunk_size=65536):
-        if len(data) + len(chunk) > MAX_RESPONSE_BYTES:
-            return None
-        data.extend(chunk)
+    data = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(data) > MAX_RESPONSE_BYTES:
+        return None
     try:
         return json.loads(data)
     except (ValueError, RecursionError):
@@ -109,34 +111,17 @@ def request_json(operation, method, host, path, body=None, headers=None):
         else ""
     )
 
-    def reject_redirect(response, **_):
-        # Requests prepares a possible next request even with redirects disabled.
-        # Reject redirect responses here so their bodies are never buffered.
-        if response.is_redirect:
-            response.close()
-            raise RuntimeError(
-                f"{operation} HTTP {response.status_code}; request {request_id}."
-            )
-        return response
-
     try:
-        with (
-            http_session() as client,
-            client.request(
-                method,
-                f"https://{host}{path}",
-                data=body,
-                headers=request_headers,
-                timeout=CONNECT_READ_TIMEOUT,
-                allow_redirects=False,
-                stream=True,
-                hooks={"response": reject_redirect},
-            ) as response,
-        ):
-            status = response.status_code
-            retry_after = response.headers.get("Retry-After")
+        # HTTPSConnection uses this Azure hostname for both SNI and verification.
+        with closing(
+            http.client.HTTPSConnection(host, timeout=20, context=tls_context())
+        ) as client:
+            client.request(method, path, body=body, headers=request_headers)
+            response = client.getresponse()
+            status = response.status
+            retry_after = response.getheader("Retry-After")
             payload = read_json(response)
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         raise RuntimeError(
             f"{operation} transport error ({transport_diagnostic(error)}); request {request_id}.{uncertain}"
         ) from None
