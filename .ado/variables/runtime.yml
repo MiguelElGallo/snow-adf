@@ -1,0 +1,3 @@
+# Registration copies the operator's installation values into this private Library group.
+variables:
+  - group: snow-adf

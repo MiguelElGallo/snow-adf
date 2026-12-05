@@ -1,0 +1,13 @@
+manifest_version: 2
+type: DCM_PROJECT
+default_target: RELEASE
+targets:
+  RELEASE:
+    account_identifier: $account
+    project_name: $project
+    project_owner: $owner
+templating:
+  env_vars:
+    - SNOWFLAKE_DATABASE:
+    - AZURE_TENANT_ID:
+    - RUNTIME_CLIENT_ID:

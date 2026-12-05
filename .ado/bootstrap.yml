@@ -1,0 +1,33 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: phase
+    type: string
+    displayName: Select an administrative operation
+    default: preview
+    values: [preview, foundation, complete, publish-docs]
+
+variables:
+  - template: variables/runtime.yml
+
+pool:
+  name: snow-adf-bootstrap
+
+jobs:
+  - job: Bootstrap
+    displayName: Set up trust for the existing factory
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    timeoutInMinutes: 45
+    steps:
+      - checkout: self
+        clean: true
+        persistCredentials: false
+      - ${{ if eq(parameters.phase, 'publish-docs') }}:
+          - bash: python3 scripts/publish_docs.py
+            displayName: Build Zensical and publish the static documentation
+      - ${{ else }}:
+          - bash: python3 scripts/bootstrap.py
+            displayName: Bind Azure DevOps and Snowflake workload identities
+            env:
+              BOOTSTRAP_PHASE: ${{ parameters.phase }}
