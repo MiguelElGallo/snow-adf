@@ -31,6 +31,8 @@ Compare `runId`, `pipelineName` and `status` with the operator’s record. `runS
 
 [![The release job signs in to Snowflake. During a procedure call, the Snowflake worker exchanges an assertion with Entra and uses the resulting ARM token to call Data Factory.](../assets/federated-adf.png)](../assets/federated-adf.png)
 
+To follow the parameters and return values through each Python procedure, open the [procedure call diagram](../reference/procedures.md#how-a-call-reaches-data-factory).
+
 ### Compare the issuer and subject
 
 The administrators can show you the public values on the two sides of the trust. The Snowflake administrator runs the following statement against the installation database. It returns the issuer and subject without issuing a token.

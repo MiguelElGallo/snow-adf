@@ -23,6 +23,7 @@ PUBLISHED_SAMPLES = (
     "index.html",
     "tutorials/snowflake-wif/index.html",
     "assets/federated-adf.png",
+    "assets/procedure-calls.png",
 )
 
 

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From a procedure call to Data Factory</title>
+  <style>
+    body { margin: 0; background: #f3f8f7; }
+    main { max-width: 1040px; margin: auto; overflow-x: auto; }
+    svg { display: block; width: 100%; min-width: 960px; height: auto; }
+  </style>
+</head>
+<body>
+<main>
+<svg xmlns="http://www.w3.org/2000/svg" id="procedure-calls-root" viewBox="0 0 960 780"
+     role="img" aria-labelledby="procedure-calls-title procedure-calls-desc">
+  <title id="procedure-calls-title">From a procedure call to Data Factory</title>
+  <desc id="procedure-calls-desc">A Snowflake caller selects TRIGGER_PIPELINE with a pipeline name and parameter object, or GET_PIPELINE_RUN with an existing run UUID. Both take a subscription, resource group and factory. Snowflake issues a signed assertion inside the owner-rights SQL call to ADF_REQUEST. The private worker exchanges it with Microsoft Entra ID for an Azure Resource Manager access token. It sends a POST with the pipeline parameters to create a run or a GET to read a run. The caller receives the new run ID or five fields of run metadata.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #13383e; }
+      .title { font-size: 32px; font-weight: 720; letter-spacing: -0.9px; }
+      .intro { font-size: 17px; fill: #43616b; }
+      .eyebrow { font-size: 12px; font-weight: 700; fill: #38606a; letter-spacing: 1.4px; }
+      .name { font-size: 20px; font-weight: 680; }
+      .body { font-size: 15px; fill: #385962; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 14px; fill: #214958; }
+      .reverse { fill: #ffffff; }
+      .soft-reverse { fill: #d3ebe7; }
+      .message { font-size: 14px; font-weight: 620; text-anchor: middle; }
+      .response { fill: #185987; }
+      .input { fill: none; stroke: #487878; stroke-width: 2; marker-end: url(#procedure-calls-input); }
+      .request { fill: none; stroke: #075b62; stroke-width: 2.2; marker-end: url(#procedure-calls-request); }
+      .reply { fill: none; stroke: #235e91; stroke-width: 2.2; stroke-dasharray: 6 4; marker-end: url(#procedure-calls-reply); }
+    </style>
+    <marker id="procedure-calls-input" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#487878"/></marker>
+    <marker id="procedure-calls-request" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#075b62"/></marker>
+    <marker id="procedure-calls-reply" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#235e91"/></marker>
+  </defs>
+
+  <rect width="960" height="780" fill="#fcfefd"/>
+  <text class="title" x="36" y="52">From a procedure call to Data Factory</text>
+  <text class="intro" x="36" y="84">Every call takes a subscription ID, resource group and factory name.</text>
+
+  <path class="input" d="M248 219V246"/>
+  <path class="input" d="M712 219V246"/>
+  <path class="input" d="M248 316V347"/>
+  <path class="request" d="M460 382H678"/>
+  <path class="reply" d="M680 428H462"/>
+  <path class="request" d="M216 460V508"/>
+  <path class="request" d="M404 460V480H712V508"/>
+  <path class="reply" d="M248 625V653"/>
+  <path class="reply" d="M712 625V653"/>
+
+  <text class="eyebrow" x="36" y="118">PUBLIC PYTHON PROCEDURES IN SNOWFLAKE</text>
+  <rect x="36" y="132" width="424" height="88" rx="8" fill="#f1f7f5" stroke="#90b4af"/>
+  <text class="name" x="54" y="159">TRIGGER_PIPELINE</text>
+  <text class="body" x="54" y="183">Pipeline name and an object of ADF parameters</text>
+  <text class="mono" x="54" y="204">{"filenames": ["orders.csv", "returns.csv"]}</text>
+  <rect x="500" y="132" width="424" height="88" rx="8" fill="#f1f7f5" stroke="#90b4af"/>
+  <text class="name" x="518" y="159">GET_PIPELINE_RUN</text>
+  <text class="body" x="518" y="183">Existing run UUID</text>
+  <text class="body" x="518" y="204">Use a previous start result or a run ID from ADF Monitor.</text>
+
+  <rect x="36" y="248" width="888" height="68" rx="8" fill="#e6f2ef" stroke="#a2c2bf"/>
+  <text class="name" x="54" y="276">Owner-rights SQL call inside each public procedure</text>
+  <text class="body" x="54" y="300">Snowflake uses ADF_IDENTITY to issue a signed assertion and passes it to the worker with the action, target and inputs.</text>
+
+  <rect x="36" y="348" width="424" height="112" rx="8" fill="#075b62"/>
+  <text class="eyebrow soft-reverse" x="54" y="372">PRIVATE PYTHON WORKER IN SNOWFLAKE</text>
+  <text class="name reverse" x="54" y="398">ADF_REQUEST</text>
+  <text class="body reverse" x="54" y="425">Sends the access token to management.azure.com.</text>
+  <text class="body soft-reverse" x="54" y="446">Verifies both HTTPS connections with certifi.</text>
+
+  <rect x="464" y="353" width="212" height="22" fill="#fcfefd"/>
+  <text class="message" x="570" y="370">Assertion + runtime client ID</text>
+  <rect x="470" y="389" width="200" height="34" fill="#fcfefd"/>
+  <text class="message response" x="570" y="402">Azure Resource Manager</text>
+  <text class="message response" x="570" y="418">access token</text>
+  <rect x="680" y="348" width="244" height="112" rx="8" fill="#eaf1f9" stroke="#87aac4"/>
+  <text class="name" x="696" y="381">Microsoft Entra ID</text>
+  <text class="mono" x="696" y="408">login.microsoftonline.com</text>
+  <text class="body" x="696" y="435">Checks the federated trust.</text>
+
+  <rect x="36" y="510" width="424" height="116" rx="8" fill="#f1f5fa" stroke="#9bb6cb"/>
+  <text class="eyebrow" x="54" y="535">AZURE DATA FACTORY · START</text>
+  <text class="name" x="54" y="564">Start a published pipeline</text>
+  <text class="mono" x="54" y="591">POST …/pipelines/{name}/createRun</text>
+  <text class="body" x="54" y="612">Request body is the pipeline’s parameter object.</text>
+  <rect x="500" y="510" width="424" height="116" rx="8" fill="#f1f5fa" stroke="#9bb6cb"/>
+  <text class="eyebrow" x="518" y="535">AZURE DATA FACTORY · STATUS</text>
+  <text class="name" x="518" y="564">Read one pipeline run</text>
+  <text class="mono" x="518" y="591">GET …/pipelineruns/{runId}</text>
+  <text class="body" x="518" y="612">The URL identifies the run to look up.</text>
+
+  <rect x="36" y="656" width="888" height="96" rx="8" fill="#eaf1f9" stroke="#9bb6cb"/>
+  <text class="eyebrow response" x="54" y="681">RESULT RETURNED THROUGH THE WORKER AND PUBLIC PROCEDURE TO THE SQL CALLER</text>
+  <text class="name" x="54" y="710">Start result</text>
+  <text class="mono" x="54" y="734">runId</text>
+  <text class="name" x="518" y="710">Status result</text>
+  <text class="mono" x="518" y="734">runId, pipelineName, status, runStart, runEnd</text>
+</svg>
+</main>
+</body>
+</html>

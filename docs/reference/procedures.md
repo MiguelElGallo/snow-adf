@@ -2,6 +2,12 @@
 
 The installation exposes two owner-rights Python procedures in `<DATABASE>.API`. `TRIGGER_PIPELINE` starts one run of a published Azure Data Factory pipeline. `GET_PIPELINE_RUN` reads one run by UUID. Both return a Snowflake `VARIANT` containing a JSON object. The examples below use the default database `SNOW_ADF`. [Procedure definitions](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/sources/definitions/procedures.sql)
 
+## How a call reaches Data Factory
+
+[![TRIGGER_PIPELINE takes a pipeline name and parameter object. GET_PIPELINE_RUN takes an existing run ID. Each public procedure passes a Snowflake assertion and the inputs to ADF_REQUEST. The worker exchanges the assertion with Entra, sends a POST or GET to Azure Resource Manager and returns a run ID or five status fields to the SQL caller.](../assets/procedure-calls.png)](../assets/procedure-calls.png)
+
+Both procedures take the subscription ID, resource group and factory name. Follow the left path to start a run or the right path to read one. Select the diagram to open it at full resolution. [Download the PNG](../assets/procedure-calls.png) · [Trace the federation exchange](../tutorials/snowflake-wif.md)
+
 ## Give an existing role permission to call the API
 
 A Snowflake access administrator grants `<DATABASE>_CALLER` to an existing account role assigned to the application or its users. Substitute your installation database and application role. This grant allows members to start pipelines and read runs in the factory through the public procedures.

@@ -25,7 +25,8 @@
   border-top: 3px solid #12656c;
 }
 
-.md-typeset img[src$="federated-adf.png"] {
+.md-typeset img[src$="federated-adf.png"],
+.md-typeset img[src$="procedure-calls.png"] {
   display: block;
   width: 100%;
   height: auto;

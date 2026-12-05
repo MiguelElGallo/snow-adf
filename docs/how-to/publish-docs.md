@@ -13,18 +13,23 @@ uvx --from zensical==0.1.5 zensical serve
 
 Open the address in the terminal. Follow both tutorials from the home page, open the repository link, and view the diagram at a narrow screen width.
 
-## Export the federation diagram
+## Export the diagrams
 
-Edit `diagrams/federated-adf.html` to update the labels, arrows or deep teal and blue palette. The guides display its PNG. With Diagram Design installed and Playwright available in the active Python environment, run its geometry checker and exporter. [Editable diagram](https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/federated-adf.html) · [Diagram Design installation](https://github.com/cathrynlavery/diagram-design)
+The federation overview and the procedure call diagram each have an editable HTML source. The guides display their PNGs. With Diagram Design installed and Playwright available in the active Python environment, run its geometry checker and exporter. [Federation overview source](https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/federated-adf.html) · [Procedure diagram source](https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/procedure-calls.html) · [Diagram Design installation](https://github.com/cathrynlavery/diagram-design)
 
 ```bash
 python -m playwright install chromium --only-shell
-python "$HOME/.codex/skills/diagram-design/scripts/verify_geometry.py" diagrams/federated-adf.html
-python "$HOME/.codex/skills/diagram-design/scripts/export_png.py" \
-  diagrams/federated-adf.html docs/assets/federated-adf.png 2
+(
+  set -e
+  for diagram in federated-adf procedure-calls; do
+    python "$HOME/.codex/skills/diagram-design/scripts/verify_geometry.py" "diagrams/$diagram.html"
+    python "$HOME/.codex/skills/diagram-design/scripts/export_png.py" \
+      "diagrams/$diagram.html" "docs/assets/$diagram.png" 2
+  done
+)
 ```
 
-Review the exported labels and arrows, then commit the source and PNG together. [Download the diagram](../assets/federated-adf.png)
+Review the exported labels and arrows, then commit each edited source with its PNG. [Federation overview PNG](../assets/federated-adf.png) · [Procedure calls PNG](../assets/procedure-calls.png)
 
 ## Prepare the GitHub identity and agent
 
@@ -81,7 +86,7 @@ Under the project's `snow-adf-docs` agent pool, open **Pipeline permissions** an
 1. Merge the reviewed guides into public `main`. Sync the same `docs/` files and `zensical.toml` to private Azure Repos `main`. Record the resulting private commit.
 2. Make the dedicated publisher agent available. In **Pipelines → snow-adf-docs → Run pipeline**, select `main`. To queue an exact private commit from the CLI, run the command below.
 3. The job compares both sets of documentation inputs and builds the public sources. On first publication it creates `gh-pages` and enables Pages. On subsequent runs it checks the site's ownership marker, `.snow-adf-site`, and pushes a regular commit.
-4. The job requests each published guide, the stylesheet and the PNG and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. [Snow ADF guides](https://miguelelgallo.github.io/snow-adf/) · [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run)
+4. The job requests each published guide, the stylesheet and both PNGs and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. [Snow ADF guides](https://miguelelgallo.github.io/snow-adf/) · [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run)
 
 ```bash
 PRIVATE_COMMIT='<full commit from private main>'
