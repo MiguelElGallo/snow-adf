@@ -74,7 +74,10 @@ def verify_build(staging: Path) -> Path:
 
 
 def verify_live(site: Path, url: str, commit: str) -> None:
-    pending = {name: (site / name).read_bytes() for name in PUBLISHED_SAMPLES}
+    names = set(PUBLISHED_SAMPLES)
+    names.update(path.relative_to(site).as_posix() for path in site.rglob("index.html"))
+    names.add("stylesheets/snow-adf.css")
+    pending = {name: (site / name).read_bytes() for name in sorted(names)}
     deadline = time.monotonic() + 600
     while pending and time.monotonic() < deadline:
         for name in list(pending):
@@ -194,7 +197,9 @@ if __name__ == "__main__":
         "Manual",
         "refs/heads/main",
     ):
-        raise SystemExit("Queue the publish-docs phase on main in Azure Pipelines.")
+        raise SystemExit(
+            "Queue the documentation publisher on main in Azure Pipelines."
+        )
     os.environ.update(GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1")
     with tempfile.TemporaryDirectory(prefix="snow-adf-docs-") as directory:
         publish(Path(directory))

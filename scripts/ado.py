@@ -3,15 +3,17 @@
 import json
 import os
 import subprocess
+import tempfile
+from collections.abc import Callable
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if __package__:
-    from .operator_log import announce
+    from .operator_log import announce, format_command
 else:
-    from operator_log import announce
+    from operator_log import announce, format_command
 
 DEVOPS_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798"
 GROUP = "snow-adf"
@@ -30,6 +32,7 @@ TARGET_SETTINGS = {
     "SNOWFLAKE_WAREHOUSE",
 }
 GROUP_SETTINGS = TARGET_SETTINGS | IDENTITY_NAMES.keys() | {"RUNTIME_CLIENT_ID"}
+BRANCH_TASK = "86b05a0c-73e6-4f7d-b3cf-e38f3b39a75b"
 
 
 def az(*args: str, purpose: str, write: bool = False) -> Any:
@@ -45,7 +48,13 @@ def az(*args: str, purpose: str, write: bool = False) -> Any:
 
 
 class DevOps:
-    def __init__(self, organization: str, project: str):
+    def __init__(
+        self,
+        organization: str,
+        project: str,
+        *,
+        confirm_write: Callable[[str], bool] | None = None,
+    ):
         parts = urlsplit(organization.rstrip("/"))
         if (
             parts.scheme != "https"
@@ -61,6 +70,7 @@ class DevOps:
         self.org = organization.rstrip("/")
         self.project = project
         self.base = self.org + "/" + quote(project, safe="")
+        self.confirm_write = confirm_write
 
     @classmethod
     def from_job(cls):
@@ -75,17 +85,45 @@ class DevOps:
         org: bool = False,
         version: str = "7.1",
         purpose: str = "",
+        private_body: bool = False,
+        before_send: Callable[[], None] | None = None,
     ) -> Any:
+        if private_body:
+            # A build definition can carry unrelated variables. Its serialized contents stay out of terminal logs.
+            path = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", suffix=".json", delete=False
+                ) as body:
+                    path = body.name
+                    json.dump(data, body)
+                return self._request(
+                    route, method, "@" + path, org, version, purpose, before_send
+                )
+            finally:
+                if path is not None:
+                    os.unlink(path)
+        return self._request(
+            route,
+            method,
+            json.dumps(data) if data is not None else None,
+            org,
+            version,
+            purpose,
+            before_send,
+        )
+
+    def _request(self, route, method, body, org, version, purpose, before_send):
         url = (self.org if org else self.base) + "/_apis/" + route
         url += ("&" if "?" in url else "?") + "api-version=" + version
         args = ["rest", "--method", method, "--resource", DEVOPS_RESOURCE, "--url", url]
-        if data is not None:
+        if body is not None:
             args.extend(
                 [
                     "--headers",
                     "Content-Type=application/json",
                     "--body",
-                    json.dumps(data),
+                    body,
                 ]
             )
         read = method == "GET"
@@ -97,7 +135,48 @@ class DevOps:
                 "PATCH": "Update",
             }[method]
             purpose = f"{action} Azure DevOps {route.split('?')[0]} in {self.org if org else self.base}."
+        if (
+            not read
+            and self.confirm_write is not None
+            and not self.confirm_write(
+                f"{purpose}\n  $ {format_command(['az', *args])}"
+            )
+        ):
+            raise ValueError(
+                "The operator stopped before the proposed Azure DevOps change."
+            )
+        if before_send is not None:
+            before_send()
         return az(*args, purpose=purpose, write=not read)
+
+    def permitted(self, kind: str, resource_id: str | int) -> set[int]:
+        route = f"pipelines/pipelinepermissions/{kind}/{resource_id}"
+        state = self.request(
+            route,
+            version="7.1-preview.1",
+            purpose=f"Read the effective permissions on {kind} {resource_id}.",
+        )
+        # A closed resource can omit allPipelines entirely. Open access returns authorized=true.
+        if not isinstance(state, dict) or not any(
+            k in state for k in ("resource", "pipelines", "allPipelines")
+        ):
+            raise ValueError(
+                f"Azure DevOps did not return recognizable permissions for {kind} {resource_id}."
+            )
+        resource = state.get("resource") or {}
+        if resource and (
+            str(resource.get("id")) != str(resource_id) or resource.get("type") != kind
+        ):
+            raise ValueError(f"Azure DevOps returned permissions for another {kind}.")
+        if (state.get("allPipelines") or {}).get("authorized"):
+            raise ValueError(
+                f"{kind} {resource_id} is open to every pipeline. Restrict its pipeline permissions first."
+            )
+        return {
+            int(row["id"])
+            for row in state.get("pipelines") or []
+            if row.get("authorized")
+        }
 
     def authorize(
         self,
@@ -106,21 +185,13 @@ class DevOps:
         definitions: list[int],
         *,
         exclusive: bool = False,
+        before_send: Callable[[], None] | None = None,
     ) -> None:
         route = f"pipelines/pipelinepermissions/{kind}/{resource_id}"
         version = "7.1-preview.1"
 
-        def read_permissions(purpose: str) -> set[int]:
-            state = self.request(route, version=version, purpose=purpose)
-            if state.get("allPipelines", {}).get("authorized"):
-                raise ValueError(
-                    f"{kind} {resource_id} is open to every pipeline. Restrict its pipeline permissions first."
-                )
-            granted = {
-                item["id"]
-                for item in state.get("pipelines", [])
-                if item.get("authorized")
-            }
+        def read_permissions() -> set[int]:
+            granted = self.permitted(kind, resource_id)
             extra = granted.difference(definitions)
             if exclusive and extra:
                 raise ValueError(
@@ -128,25 +199,31 @@ class DevOps:
                 )
             return granted
 
-        authorized = read_permissions(
-            f"Check which pipelines can use {kind} {resource_id}."
-        )
+        authorized = read_permissions()
         missing = [i for i in definitions if i not in authorized]
         print(
             f"Currently authorized on {kind} {resource_id}: {sorted(authorized)}. Requested pipeline IDs: {definitions}.",
             flush=True,
         )
         if missing:
+
+            def recheck_after_approval():
+                if before_send is not None:
+                    before_send()
+                if read_permissions() != authorized:
+                    raise ValueError(
+                        f"Pipeline permissions on {kind} {resource_id} changed during approval. Review the current grants before retrying."
+                    )
+
             self.request(
                 route,
                 "PATCH",
                 {"pipelines": [{"id": i, "authorized": True} for i in missing]},
                 version=version,
                 purpose=f"Authorize only the listed additional pipeline IDs {missing} on {kind} {resource_id}.",
+                before_send=recheck_after_approval,
             )
-            granted = read_permissions(
-                f"Read back the effective pipeline permissions on {kind} {resource_id}."
-            )
+            granted = read_permissions()
             if not set(definitions).issubset(granted):
                 raise RuntimeError(
                     f"Pipeline authorization did not persist for {kind} {resource_id}"
@@ -156,28 +233,95 @@ class DevOps:
                 flush=True,
             )
 
-    def restrict_main(self, kind: str, resource_id: str | int, name: str) -> None:
+    def restrict_main(
+        self,
+        kind: str,
+        resource_id: str | int,
+        name: str,
+        *,
+        apply=True,
+        confirmed_id=None,
+    ) -> int | None:
         """Bind the protected resource to main on the server, outside the YAML."""
+        check = self.main_control(
+            kind, resource_id, name, apply=apply, confirmed_id=confirmed_id
+        )
+        return check["id"] if check else None
+
+    def main_control(
+        self,
+        kind: str,
+        resource_id: str | int,
+        name: str,
+        *,
+        apply=True,
+        confirmed_id=None,
+    ) -> dict | None:
+        """Read the exact control and its revision so a permission grant can detect edits during approval."""
         api = "pipelines/checks/configurations"
         version = "7.1-preview.1"
-        branch_task = "86b05a0c-73e6-4f7d-b3cf-e38f3b39a75b"
         route = f"{api}?resourceType={kind}&resourceId={resource_id}&$expand=settings"
-        checks = self.request(route, version=version)["value"]
-        for check in checks:
-            settings = check.get("settings", {})
-            if settings.get("definitionRef", {}).get("id") == branch_task:
-                if (
-                    settings.get("inputs", {}).get("allowedBranches")
-                    != "refs/heads/main"
-                ):
-                    raise ValueError(
-                        f"{name} already has a different branch control policy"
-                    )
-                print(
-                    f"{name} already restricts deployment sources to refs/heads/main. Reusing the branch-control check.",
-                    flush=True,
+        checks = [
+            row
+            for row in self.request(route, version=version)["value"]
+            if row.get("settings", {}).get("definitionRef", {}).get("id") == BRANCH_TASK
+        ]
+        if len(checks) > 1:
+            raise ValueError(
+                f"Multiple branch controls protect {name}. Review them with the resource owner."
+            )
+        if checks:
+            check = checks[0]
+            resource = check.get("resource") or {}
+            if resource.get("type") != kind or str(resource.get("id")) != str(
+                resource_id
+            ):
+                raise ValueError(
+                    f"Azure DevOps returned a branch control for another {kind}."
                 )
-                return
+            settings = check.get("settings", {})
+            if settings.get("inputs", {}).get("allowedBranches") != "refs/heads/main":
+                raise ValueError(
+                    f"{name} already has a different branch control policy"
+                )
+            number = int(check["id"])
+            detail = self.request(f"{api}/{number}?$expand=settings", version=version)
+            changed_at = detail.get("modifiedOn")
+            if (
+                detail.get("id") != number
+                or detail.get("settings") != settings
+                or detail.get("resource") != resource
+                or (check.get("modifiedOn") and check["modifiedOn"] != changed_at)
+            ):
+                raise ValueError(f"Branch control {number} changed while reading it.")
+            flags = (check.get("isDisabled"), detail.get("isDisabled"))
+            if any(flag is True for flag in flags):
+                raise ValueError(
+                    f"Branch control {number} on {name} is disabled. Ask its owner to enable it before authorizing a release."
+                )
+            if flags == (None, None) and confirmed_id == number and not changed_at:
+                raise ValueError(
+                    f"Azure DevOps omitted both the enabled state and modification time of branch control {number}. Its owner must establish the current revision before authorizing a release."
+                )
+            if not any(flag is False for flag in flags) and not (
+                flags == (None, None) and confirmed_id == number and changed_at
+            ):
+                target = (
+                    f"{self.base}/_settings/adminservices?resourceId={resource_id}&view=checks"
+                    if kind == "endpoint"
+                    else self.base + "/_settings/agentqueues"
+                )
+                raise ValueError(
+                    f"The enabled state of branch control {number} on {name} is unconfirmed. Open {target}, then Approvals and checks. Open the menu on the matching refs/heads/main check. If it offers Disable, leave it enabled and repeat with --confirmed-check-id {number}. An Enable action means the check is disabled."
+                )
+            return {
+                "id": number,
+                "resource": resource,
+                "settings": settings,
+                "modifiedOn": changed_at,
+            }
+        if not apply:
+            return None
         self.request(
             api,
             "POST",
@@ -187,11 +331,12 @@ class DevOps:
                     "name": "Task Check",
                 },
                 "resource": {"type": kind, "id": str(resource_id), "name": name},
+                "isDisabled": False,
                 "timeout": 5,
                 "settings": {
                     "displayName": "Require main for Snow ADF",
                     "definitionRef": {
-                        "id": branch_task,
+                        "id": BRANCH_TASK,
                         "name": "evaluatebranchProtection",
                         "version": "0.0.1",
                     },
@@ -204,6 +349,14 @@ class DevOps:
             version=version,
             purpose=f"Require refs/heads/main in the server-side policy protecting {name}.",
         )
+        saved = self.main_control(
+            kind, resource_id, name, apply=False, confirmed_id=confirmed_id
+        )
+        if saved is None:
+            raise RuntimeError(
+                f"Azure DevOps did not persist the branch control on {name}."
+            )
+        return saved
 
     def list_items(
         self, route: str, *, version: str = "7.1", purpose: str
@@ -334,6 +487,27 @@ class DevOps:
             )
             return
         project = self.request("projects/" + quote(self.project, safe=""), org=True)
+
+        def require_same_record():
+            if self.group() != group:
+                raise ValueError(
+                    "The Library group changed during review. Re-read it and coordinate one DevOps writer before retrying."
+                )
+
+        require_same_record()
+        refs: list[dict] = group.get("variableGroupProjectReferences") or []
+        if not refs and group.get("isShared") is False:
+            refs = [
+                {
+                    "name": GROUP,
+                    "projectReference": {"id": project["id"], "name": project["name"]},
+                }
+            ]
+        if len(refs) != 1 or refs[0]["projectReference"]["id"] != project["id"]:
+            raise ValueError(
+                "The Library group must belong exclusively to the selected private project."
+            )
+        desired_values = {**values, **changed}
         self.request(
             f"distributedtask/variablegroups/{group['id']}",
             "PUT",
@@ -341,21 +515,26 @@ class DevOps:
                 "name": GROUP,
                 "type": "Vsts",
                 "description": group.get("description"),
-                "variables": {**values, **changed},
-                "variableGroupProjectReferences": [
-                    {
-                        "name": GROUP,
-                        "projectReference": {
-                            "id": project["id"],
-                            "name": project["name"],
-                        },
-                    }
-                ],
+                "variables": desired_values,
+                "variableGroupProjectReferences": refs,
             },
             org=True,
             version="7.1-preview.2",
-            purpose=f"Record the missing non-secret settings {sorted(changed)} in {GROUP}.",
+            purpose=f"Record the missing non-secret settings {sorted(changed)} in {GROUP}. Confirm that you are the sole Library writer until readback.",
+            before_send=require_same_record,
         )
-        observed = self.group()["variables"]
-        if any(observed[key]["value"] != value for key, value in updates.items()):
+        saved = self.group()
+        if (
+            saved.get("id") != group["id"]
+            or saved.get("variables") != desired_values
+            or (
+                saved.get("isShared") is not False
+                and not saved.get("variableGroupProjectReferences")
+            )
+            or (
+                saved.get("variableGroupProjectReferences")
+                and saved["variableGroupProjectReferences"] != refs
+            )
+            or saved.get("description") != group.get("description")
+        ):
             raise RuntimeError("The updated Azure DevOps settings did not persist")

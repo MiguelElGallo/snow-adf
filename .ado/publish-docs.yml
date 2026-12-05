@@ -1,0 +1,16 @@
+trigger: none
+pr: none
+
+jobs:
+  - job: PublishDocs
+    displayName: Publish the public Zensical guides
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    timeoutInMinutes: 25
+    pool:
+      name: snow-adf-docs
+    steps:
+      - checkout: self
+        clean: true
+        persistCredentials: false
+      - bash: python3 scripts/publish_docs.py
+        displayName: Build, publish and read back the guides

@@ -8,3 +8,12 @@ variables:
   SNOWFLAKE_WAREHOUSE: "<existing warehouse>"
   ADF_CI_IDENTITY_NAME: "id-snow-adf-ci"
   ADF_RUNTIME_IDENTITY_NAME: "id-snow-adf-runtime"
+
+# Used on administrators' workstations. Only the variables above feed the product.
+bootstrap:
+  tenant: "<Microsoft Entra tenant UUID>"
+  organization: "https://dev.azure.com/<organization>"
+  project: "<private Azure DevOps project>"
+  repository: "snow-adf"
+  folder: '\Snow ADF'
+  commit: "<40-character commit on the private repository main branch>"
