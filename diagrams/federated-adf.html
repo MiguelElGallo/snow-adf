@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Federated access to Azure Data Factory</title>
+  <style>
+    body { margin: 0; background: #f3f8f7; }
+    main { max-width: 1040px; margin: auto; }
+    svg { display: block; width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+<main>
+<svg xmlns="http://www.w3.org/2000/svg" id="federated-adf-root" viewBox="0 0 960 684" role="img" aria-labelledby="federated-adf-title federated-adf-desc">
+  <title id="federated-adf-title">Federated access to Azure Data Factory</title>
+  <desc id="federated-adf-desc">Azure DevOps exchanges its assertion with Microsoft Entra to deploy Snowflake procedures, and Snowflake exchanges its own assertion for an Azure Resource Manager token to start a Data Factory pipeline or check its status.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #13383e; }
+      .title { font-size: 32px; font-weight: 700; letter-spacing: -0.9px; }
+      .sub { font-size: 17px; fill: #43616b; }
+      .service { font-size: 20px; font-weight: 650; text-anchor: middle; }
+      .role { font-size: 14px; fill: #44626a; text-anchor: middle; }
+      .section { font-size: 17px; fill: #075b62; font-weight: 700; }
+      .label { font-size: 16px; font-weight: 550; text-anchor: middle; }
+      .azure { fill: #16598b; }
+      .lifeline { fill: none; stroke: #8ca8ad; stroke-width: 1.5; stroke-dasharray: 4 6; }
+      .send { stroke: #075b62; stroke-width: 2.4; fill: none; marker-end: url(#send); }
+      .return { stroke: #235e91; stroke-width: 2.2; stroke-dasharray: 6 4; fill: none; marker-end: url(#return); }
+    </style>
+    <marker id="send" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#075b62"/></marker>
+    <marker id="return" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#235e91"/></marker>
+  </defs>
+  <rect width="960" height="684" fill="#fcfefd"/>
+  <text class="title" x="32" y="52">Federated access to Azure Data Factory</text>
+  <text class="sub" x="32" y="83">Entra issues short-lived credentials for deployment and for each procedure call.</text>
+
+  <rect x="36" y="112" width="188" height="68" rx="8" fill="#eaf1f9" stroke="#87aac4"/>
+  <text class="service" x="130" y="142">Azure DevOps</text>
+  <text class="role" x="130" y="165">Deployment pipeline</text>
+  <rect x="260" y="112" width="192" height="68" rx="8" fill="#e8f4f1" stroke="#83aba8"/>
+  <text class="service" x="356" y="142">Microsoft Entra</text>
+  <text class="role" x="356" y="165">Identity provider</text>
+  <rect x="492" y="112" width="192" height="68" rx="8" fill="#e8f4f1" stroke="#83aba8"/>
+  <text class="service" x="588" y="142">Snowflake</text>
+  <text class="role" x="588" y="165">DCM and procedures</text>
+  <rect x="720" y="112" width="216" height="68" rx="8" fill="#eaf1f9" stroke="#87aac4"/>
+  <text class="service" x="828" y="142">Data Factory</text>
+  <text class="role" x="828" y="165">Azure subscription · ARM API</text>
+
+  <rect x="24" y="204" width="912" height="36" rx="5" fill="#e7f2ef"/>
+  <text class="section" x="40" y="228">Deploy the procedures</text>
+  <path class="lifeline" d="M130 180V204 M356 180V204 M588 180V204 M828 180V204 M130 240V406 M356 240V406 M588 240V406 M828 240V406"/>
+  <text class="label" x="243" y="266">DevOps assertion</text>
+  <path class="send" d="M130 278H354"/>
+  <text class="label azure" x="243" y="316">Token for Snowflake</text>
+  <path class="return" d="M356 328H132"/>
+  <rect x="209" y="347" width="299" height="28" fill="#fcfefd"/>
+  <text class="label" x="359" y="367">Sign in and deploy with DCM</text>
+  <path class="send" d="M130 378H586"/>
+
+  <rect x="24" y="406" width="912" height="36" rx="5" fill="#e7f2ef"/>
+  <text class="section" x="40" y="430">Run a procedure from SQL</text>
+  <path class="lifeline" d="M356 442V656 M588 442V656 M828 442V656"/>
+  <text class="label" x="472" y="468">Snowflake assertion</text>
+  <path class="send" d="M588 480H358"/>
+  <text class="label azure" x="472" y="517">Token for ARM</text>
+  <path class="return" d="M356 529H586"/>
+  <text class="label" x="708" y="566">Start with JSON or get status</text>
+  <path class="send" d="M588 579H826"/>
+  <text class="label azure" x="708" y="617">Run ID or current status</text>
+  <path class="return" d="M828 630H590"/>
+</svg>
+</main>
+</body>
+</html>

@@ -18,3 +18,11 @@ The product connects Snowflake to an existing classic Azure Data Factory. An ind
 | 3 — implementation readiness | Approved per-pipeline authorization, identity-level CI Reader, factory-level run rights and live RBAC verification. | Approved the stable WIF secret, native Python accessor, DCM ownership boundary and destructive-plan guard. | Approved caller-role testing, finite polling and independent ARM verification. Documentation starts after live acceptance. |
 
 The first external-access plan returned Snowflake error `509009` on the trial account. After its conversion to paid, the same plan succeeded. The bootstrap defaults to a read-only preview. The guided setup prompts for both identity names and shows commands, privileges and resource scopes before applying changes.
+
+## Decisions from live testing
+
+The saved Python procedures use Snowflake's SQL token issuer inside a bound call to a private, secure Python worker. The original Python secret accessor failed in the saved procedure. An explicit `ssl.create_default_context(cafile=certifi.where())` verified the certificate chain for both the Entra token request and the Azure Resource Manager call. The public API remains two owner-rights Python procedures.
+
+An Azure-hosted deployment completed with an empty follow-up DCM plan. Caller-role pipeline runs passed a filename and a two-filename array with nested parameters. Azure Resource Manager returned the same run IDs and confirmed both a successful activity and an intentional failure. A separate status-only smoke run read the prior failed run through the saved procedure. The installation guide and WIF tutorial were written after these checks passed.
+
+The documentation review records the tests and corrections from each specialist. [Documentation review](reviews/documentation.md)

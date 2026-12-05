@@ -4,9 +4,9 @@ pr: none
 parameters:
   - name: phase
     type: string
-    displayName: Preview permissions or apply the selected bootstrap steps
+    displayName: Select an administrative operation
     default: preview
-    values: [preview, foundation, complete]
+    values: [preview, foundation, complete, publish-docs]
 
 variables:
   - template: variables/runtime.yml
@@ -23,7 +23,11 @@ jobs:
       - checkout: self
         clean: true
         persistCredentials: false
-      - bash: python3 scripts/bootstrap.py
-        displayName: Bind Azure DevOps and Snowflake workload identities
-        env:
-          BOOTSTRAP_PHASE: ${{ parameters.phase }}
+      - ${{ if eq(parameters.phase, 'publish-docs') }}:
+          - bash: python3 scripts/publish_docs.py
+            displayName: Build Zensical and publish the static documentation
+      - ${{ else }}:
+          - bash: python3 scripts/bootstrap.py
+            displayName: Bind Azure DevOps and Snowflake workload identities
+            env:
+              BOOTSTRAP_PHASE: ${{ parameters.phase }}

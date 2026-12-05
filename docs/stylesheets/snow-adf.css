@@ -1,0 +1,38 @@
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #075b62;
+  --md-accent-fg-color: #135b9c;
+  --md-typeset-a-color: #125c8e;
+  --snow-adf-heading: #134d54;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #7bd1c7;
+  --md-accent-fg-color: #89c9ff;
+  --md-typeset-a-color: #8bcfff;
+  --snow-adf-heading: #a7e6dd;
+}
+
+.md-typeset h1, .md-typeset h2 {
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.md-typeset h1, .md-header .md-logo {
+  color: var(--snow-adf-heading);
+}
+
+.md-header {
+  border-top: 3px solid #12656c;
+}
+
+.md-typeset img[src$="federated-adf.png"] {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #aac9ca;
+  border-radius: 0.4rem;
+}
+
+.md-typeset th {
+  white-space: normal;
+}
