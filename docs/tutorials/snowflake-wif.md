@@ -1,6 +1,6 @@
 # Call Azure from Snowflake with workload identity federation
 
-Use your Snowflake login to check an existing Azure Data Factory run. Then follow the request to see how a Python procedure in Snowflake obtains permission to read Azure. Your application needs a Snowflake connection. The installed procedures handle the Azure authentication. [Install the procedures](deploy-and-run.md)
+With Snow ADF already installed, use your Snowflake login to look up a completed Azure Data Factory run. This exercise reads its status without starting another run. Then follow the request to see how a Python procedure in Snowflake obtains permission to read Azure. Your application needs a Snowflake connection. The installed procedures handle the Azure authentication. [Install the procedures](deploy-and-run.md)
 
 ## Read a run from a worksheet
 
@@ -21,13 +21,27 @@ SET (sub_id, rg, factory, known_run) = (
 CALL GET_PIPELINE_RUN($sub_id, $rg, $factory, $known_run);
 ```
 
+Here is an illustrative result. Your UUID, pipeline name and times will differ.
+
+```json
+{
+  "runId": "11111111-2222-4333-8444-555555555555",
+  "pipelineName": "CheckLandingFiles",
+  "status": "Succeeded",
+  "runStart": "2026-01-15T10:00:00Z",
+  "runEnd": "2026-01-15T10:00:08Z"
+}
+```
+
 Compare `runId`, `pipelineName` and `status` with the operator’s record. `runStart` and `runEnd` are timestamps from Azure. An active run can have a null `runEnd`. A `Failed` status means Azure accepted the status request and reported that the pipeline failed. Calling `GET_PIPELINE_RUN` again refreshes the observation. [Procedure reference](../reference/procedures.md)
 
 ## Follow the credentials behind that result
 
-1. **Your SQL call enters a public Python procedure.** Snowflake checks your permission to call `GET_PIPELINE_RUN`, then runs its Python handler with the procedure owner’s rights. The handler issues a fixed SQL `CALL` to the private Python procedure `ADF_REQUEST`. Snowflake evaluates `SYSTEM$ISSUE_WORKLOAD_IDENTITY_FEDERATION_TOKEN` inside that call, using the installation’s `ADF_IDENTITY` secret. Its result is a short-lived signed statement called an *assertion*. The worker receives it as an argument. [Public Python handler](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py) · [Snowflake token issuer](https://docs.snowflake.com/en/sql-reference/functions/system_issue_workload_identity_federation_token)
-2. **Microsoft Entra ID exchanges the assertion for an access token.** The worker sends the assertion and the runtime managed identity’s *client ID* to the tenant’s token endpoint. Entra validates the signature, issuer, subject and audience. The assertion’s audience is `api://AzureADTokenExchange`. The worker requests `https://management.azure.com/.default` as its scope, which asks for an access token for Azure Resource Manager (ARM). [Worker code](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/handler.py) · [Entra client credentials flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential)
-3. **ARM checks the runtime identity’s permission on the factory.** The worker presents that access token in an HTTPS `GET` for the run UUID. Its Azure role permits reading pipeline runs on the designated factory. The worker selects the five run fields you saw and returns them through the public procedure to your worksheet. [Azure pipeline run GET](https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01)
+1. **Snowflake issues an assertion.** Your role can call `GET_PIPELINE_RUN`. Its handler runs with the procedure owner’s rights and calls the private worker, `ADF_REQUEST`. Inside that call, Snowflake uses `ADF_IDENTITY` to issue a short-lived signed statement called an *assertion*. [Public handler](https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py) · [Snowflake token issuer](https://docs.snowflake.com/en/sql-reference/functions/system_issue_workload_identity_federation_token)
+2. **Microsoft Entra ID exchanges the assertion for a token.** The worker sends the assertion and the runtime identity’s client ID to Entra. The assertion names `api://AzureADTokenExchange` as its intended audience. The worker asks for the scope `https://management.azure.com/.default`, so Entra issues an access token for Azure Resource Manager (ARM) when the credential matches. [Entra token exchange](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential)
+3. **ARM authorizes the read.** The worker presents that access token and requests your run ID. ARM checks whether the runtime identity has permission to read runs on the factory. The worker returns the five fields you saw in the worksheet. [ADF run lookup](https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01)
+
+Select the diagram to enlarge it. Follow the runtime path from the SQL caller to the factory.
 
 [![The release job signs in to Snowflake. During a procedure call, the Snowflake worker exchanges an assertion with Entra and uses the resulting ARM token to call Data Factory.](../assets/federated-adf.png)](../assets/federated-adf.png)
 
@@ -35,7 +49,9 @@ To follow the parameters and return values through each Python procedure, open t
 
 ### Compare the issuer and subject
 
-The administrators can show you the public values on the two sides of the trust. The Snowflake administrator runs the following statement against the installation database. It returns the issuer and subject without issuing a token.
+You can finish the worksheet exercise with your caller role. If you also want to see why Entra accepted the assertion, ask the administrators to compare the public trust values. The CLI example below uses a managed identity. For an app registration, use the runtime app’s **Federated credentials** screen for the Azure side of the comparison. [Runtime app credential](../how-to/use-app-registrations.md#configure-the-app-that-calls-data-factory)
+
+The Snowflake administrator substitutes the installation database for `SNOW_ADF` and runs the following statement. It returns the issuer and subject without issuing a token.
 
 ```sql
 DESC SECRET SNOW_ADF.API.ADF_IDENTITY
@@ -59,7 +75,7 @@ The two issuers and subjects should match exactly, including case and any traili
 
 ## Run the same lookup from Python
 
-Install `snowflake-connector-python` in your Python environment. Use a named connection configured with your login, the same assigned role, warehouse, installation database and schema `API`. Replace `adf_caller` with its name. Enter the same four Azure values you used in the worksheet. [Named connections](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect#connecting-using-the-connectionstoml-file)
+If you call Snowflake from an application, try the same read using Python. Install `snowflake-connector-python` in your Python environment. Use a named connection configured with your login, the same assigned role, warehouse, installation database and schema `API`. Replace `adf_caller` with its name. Enter the same four Azure values you used in the worksheet. [Named connections](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect#connecting-using-the-connectionstoml-file)
 
 ```python
 import json
@@ -83,16 +99,4 @@ For a completed run, the UUID, pipeline name, status and timestamps should match
 
 ## Optionally start a pipeline
 
-Choose a published pipeline you are authorized to start. This example assumes it declares an array parameter named `filenames`. Substitute its actual name and filenames, or use `OBJECT_CONSTRUCT()` for a pipeline with no parameters. `ARRAY_CONSTRUCT` keeps each filename as one string. A literal apostrophe is written as two single quotes in a SQL string.
-
-```sql
-SET pipeline_name = '<published pipeline name>';
-CALL TRIGGER_PIPELINE(
-  $sub_id, $rg, $factory, $pipeline_name,
-  OBJECT_CONSTRUCT('filenames', ARRAY_CONSTRUCT('incoming/June orders.csv', 'incoming/O''Brien.csv'))
-);
-```
-
-Submit the call once. Copy its `runId` into the status call to follow that specific run. If a timeout prevents you from receiving the UUID, use Monitor to find the submission before considering another start. [Start contract and parameter binding](../reference/procedures.md#trigger_pipeline)
-
-The Power BI project uses an Entra app registration to exchange a Snowflake assertion for a Power BI token. [Compare app registrations and managed identities](../explanation/federation.md#could-an-app-registration-call-data-factory). [Power BI walkthrough](https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7) · [Power BI example repository](https://github.com/MiguelElGallo/Snow_WIF_PBI)
+To follow a new run, start a published pipeline once and pass its receipt to the same status lookup. The caller guide shows the empty parameter object and an example with two filenames. [Start a new run](../how-to/call-a-pipeline.md#start-a-new-run)

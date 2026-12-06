@@ -2,9 +2,18 @@
 
 Each administrator receives the same private installation file. Its `variables` mapping describes the Azure and Snowflake installation. Its `bootstrap` mapping identifies the tenant, private source commit and Azure DevOps destination approved for this setup. The two release pipelines read the project’s Library group. [Bootstrap with your administrators](../how-to/administrator-bootstrap.md)
 
+| To look up… | Go to |
+| --- | --- |
+| The Azure factory, Snowflake names or managed identities | [Installation variables](#installation-variables) |
+| The private repository, folder or approved commit | [Workstation coordinates](#workstation-coordinates) |
+| Who receives a value and which settings reach a job | [Where values go](#where-values-go) and [administrator handoffs](#administrator-handoffs) |
+| A setup option or pipeline input | [Command options](#command-options) and [pipeline parameters](#pipeline-parameters) |
+
 ## Installation file
 
-The public model is `.ado/variables/installation.example.yml`. Run `uv run scripts/setup.py configure` to collect and save your choices. The default private file is `~/.config/snow-adf/installation.yml`. Use the same `--settings PATH` on subsequent commands when you choose a different location. If only a legacy `~/.config/snow-adf/settings.json` exists, the installer selects it. Run `configure` to add the new `bootstrap` mapping to older settings.
+The managed-identity installer reads the file shown below. The public model lives in `.ado/variables/installation.example.yml`. App-backed installations set their Library group values manually. [App-backed Library settings](../how-to/use-app-registrations.md#configure-the-app-that-calls-data-factory)
+
+Run `uv run scripts/setup.py configure` to collect and save your choices. The default private file is `~/.config/snow-adf/installation.yml`. Use the same `--settings PATH` on subsequent commands when you choose a different location. If only a legacy `~/.config/snow-adf/settings.json` exists, the installer selects it. Run `configure` to add the new `bootstrap` mapping to older settings.
 
 ```yaml
 variables:
@@ -115,6 +124,8 @@ On the Snowflake administrator’s workstation, `SNOW_ADF_ADMIN_CONNECTION` can 
 | `snow-adf-smoke` · `pipelineName` | Exact published Data Factory pipeline name used for the start or checked against the existing run. |
 | `snow-adf-smoke` · `parametersJson` or `runId` | Supply exactly one. A JSON object such as `{}` starts a run once. An existing run UUID monitors that run. Keep the unused field at `none`. |
 | `snow-adf-smoke` · `expectedStatus` | Choose `Succeeded` or `Failed`. The default prompt `choose` requires a selection. The job compares the observed terminal state with it. |
+
+For a status-only smoke run, set `pipelineName` to the exact pipeline name recorded by ADF, set `runId` to that run’s UUID, and keep `parametersJson` at `none`. For a new run, set `parametersJson` to a JSON object and leave `runId` at `none`. The string `none` marks the unused field. The object `{}` asks the job to start a pipeline with an empty parameter object.
 
 Smoke inputs are ordinary Azure DevOps queue-time parameters. Supply non-secret values suitable for pipeline history and ADF monitoring. Obtain credentials for the target workload through its normal secret mechanism. [Azure Pipelines runtime parameters](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runtime-parameters?view=azure-devops)
 

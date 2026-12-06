@@ -2,14 +2,16 @@
 
 The tool uses two definitions in **Azure DevOps → Pipelines → All**. `snow-adf-deploy` loads `/.ado/deploy.yml` to verify, plan or deploy. `snow-adf-smoke` loads `/.ado/smoke.yml` to exercise the stored procedures. Both select Microsoft-hosted Ubuntu by default.
 
+If setup already registered the pair, check the existing definitions. If you have a fresh private project, start by importing the release. Both identity options use the same YAML files. [Check an existing enrollment](#check-an-existing-enrollment-without-changing-access)
+
 ## Put the product on private main
 
 Use the root of a private Azure Repos repository. Start both import paths by cloning the public release and reviewing its commit. Exporting its tracked files lets Azure Repos keep its own SHA-1 history.
 
 ```bash
-git clone --branch 0.2.0 --single-branch https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
+git clone --branch 0.3.0 --single-branch https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
 git -C snow-adf-public log -1 --oneline
-git -C snow-adf-public rev-parse '0.2.0^{commit}'
+git -C snow-adf-public rev-parse '0.3.0^{commit}'
 ```
 
 For an empty destination, first read its remote refs. The commands below stage the public files only after Git successfully contacts the private repository and confirms it has no refs.
@@ -54,7 +56,7 @@ rsync -rcni "$snapshot/public/" snow-adf-private-existing/
 
 Reconcile differences with the owners and preserve unrelated project files and the product’s settings ignore rules. Complete the private repository’s normal pull request process. Pin the resulting **private main commit** in the [installation settings](../reference/settings.md).
 
-In **Repos → Files** on private `main`, open `.ado`. The two product definitions point to `deploy.yml` and `smoke.yml`. Both use the shared job under `templates/` and load settings through `variables/`. The separate `publish-docs.yml` is for maintainers.
+In **Repos → Files** on private `main`, open `.ado`. Select a screenshot on this page to enlarge it. The two product definitions point to `deploy.yml` and `smoke.yml`. Both use the shared job under `templates/` and load settings through `variables/`. The separate `publish-docs.yml` is for maintainers.
 
 [![Azure Repos Files with the .ado folder expanded on main, showing the pipeline YAML files, templates and variables.](../assets/devops-repo-folders.png){ width="550" loading="lazy" }](../assets/devops-repo-folders.png)
 
@@ -71,7 +73,7 @@ To register only the YAML files, use the following command from the reviewed che
 ```bash
 org='https://dev.azure.com/<organization>'
 project='<private project>'
-repo='snow-adf'
+repo='<private repository name>'
 python3 scripts/register.py --organization "$org" --project "$project" \
   --repository "$repo" --definitions-only
 ```
@@ -86,11 +88,13 @@ python3 scripts/register.py --organization "$org" --project "$project" \
   --repository "$repo" --folder "$folder" --definitions-only --verify-existing
 ```
 
+A successful check confirms the IDs and YAML bindings of the existing pair. On a new shell, set `org`, `project` and `repo` as shown above before running the check.
+
 For an interrupted `prepare`, inspect the saved definition ID, revision, repository, branch, YAML path and run history. The installer can resume a matching, unused first deployment definition when the operator supplies `prepare --mode apply --resume-deploy-id "$DEPLOY_ID"`. If another team changed the folder, reconcile its contents with that team before continuing.
 
 ## Register the same two YAMLs with Azure CLI
 
-These are the native commands for a manual enrollment. Install the `azure-devops` extension if needed. List folders first. If your chosen folder is missing, create it, then open it in **Pipelines → All** and verify that it has zero definitions and zero child folders. The definition listing below is an additional check. [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest) · [Folder commands](https://learn.microsoft.com/en-us/cli/azure/pipelines/folder?view=azure-cli-latest)
+Use this alternative for a new folder when you want to register the definitions directly. Set `org`, `project`, `repo` and `folder` to your private project values from the examples above. Install the `azure-devops` extension if needed. List folders first. If your chosen folder is missing, create it, then open it in **Pipelines → All** and verify that it has zero definitions and zero child folders. The definition listing below is an additional check. [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest) · [Folder commands](https://learn.microsoft.com/en-us/cli/azure/pipelines/folder?view=azure-cli-latest)
 
 ```bash
 az extension show --name azure-devops
@@ -147,7 +151,7 @@ for id in "$DEPLOY_ID" "$SMOKE_ID"; do
 done
 ```
 
-The two definitions now appear in the GUI. Complete `prepare` and `finalize` through the [administrator bootstrap](administrator-bootstrap.md) to enable federated access.
+You should see one deploy definition and one smoke definition, both pointing to the expected private repository, branch and YAML. For managed identities, continue with the [administrator handoffs](administrator-bootstrap.md#prepare-the-two-issuing-services). For app registrations, keep these definition IDs and [configure the app-backed service connection](use-app-registrations.md#configure-deployment-access).
 
 ## Migrate the earlier agent-based bootstrap
 

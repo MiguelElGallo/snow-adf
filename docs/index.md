@@ -1,23 +1,24 @@
 # Run Azure Data Factory pipelines from Snowflake
 
-Use `TRIGGER_PIPELINE` to start a published pipeline in classic Azure Data Factory (ADF). Pass it the same JSON parameters it accepts in ADF. Use the returned `runId` with `GET_PIPELINE_RUN` to see which pipeline ran, when it ran, and how it finished.
+Call a published pipeline in classic Azure Data Factory (ADF) from a Snowflake worksheet or application. `TRIGGER_PIPELINE` starts the pipeline and returns a run ID. `GET_PIPELINE_RUN` reads that run’s status. If a colleague gives you a run ID, you can go straight to the lookup.
 
 ## Choose your starting point
 
-| Your goal | What you will do |
+| Your situation | Start here |
 | --- | --- |
-| **Deploy the tool** | Set up the two identities, deploy the Python procedures with Snowflake Database Change Management (DCM) in Azure DevOps, and make your first calls. You can install before the factory has any run history. [Deploy and verify](tutorials/deploy-and-run.md) |
-| **Learn workload identity federation (WIF)** | With an existing installation and a known run ID, read a run from SQL and follow the exchange between Snowflake, Microsoft Entra ID and Azure Resource Manager. Your operator can supply the run ID and the public trust settings. [Learn Snowflake WIF](tutorials/snowflake-wif.md) |
-
-[![The Azure DevOps release identity deploys Python procedures to Snowflake. At runtime a SQL call passes a pipeline’s parameters or a run ID. Snowflake exchanges its assertion with Entra for an ARM access token and returns the ADF run ID or status.](assets/federated-adf.png)](assets/federated-adf.png)
-
-Azure DevOps signs in to Snowflake using the release identity. A procedure uses a separate runtime identity to call Azure. Your Snowflake user receives the run metadata. [How the two federated identities work](explanation/federation.md)
+| You have a Snowflake caller role and a factory to use. | [Start or check a pipeline from SQL](how-to/call-a-pipeline.md) |
+| You are setting up Snow ADF for the first time. | [Deploy the procedures and verify your first run](tutorials/deploy-and-run.md) |
+| Another administrator asked you to complete one setup step. | [Find your step, inputs and recipient](how-to/administrator-bootstrap.md) |
+| You want to see how Snowflake gets permission to call Azure. | [Trace a status lookup through federation](tutorials/snowflake-wif.md) |
 
 ## Operate an installation
 
-- [Complete your administrator setup step](how-to/administrator-bootstrap.md) or [look up the required identities and permissions](how-to/identity-access.md).
-- [Use two Entra app registrations](how-to/use-app-registrations.md) for a directory-managed alternative.
-- [Enroll the two Azure DevOps pipelines](how-to/enroll-pipelines.md) or [look up a configuration setting](reference/settings.md).
-- [Check SQL arguments and return values](reference/procedures.md) or [diagnose a failed run](how-to/troubleshoot.md).
+- **Identity and permissions.** The standard installer uses two user-assigned managed identities. A directory team can also configure two single-tenant app registrations. [Managed identity access](how-to/identity-access.md) · [App registration setup](how-to/use-app-registrations.md)
+- **Azure DevOps.** Register the deploy and smoke pipelines in your private project and check the values the jobs use. [Register Azure Pipelines](how-to/enroll-pipelines.md) · [Installation settings](reference/settings.md)
+- **SQL calls.** Look up the exact arguments and returned fields, or use a run ID, query ID or error message to find a failed step. [Stored procedure reference](reference/procedures.md) · [Troubleshooting](how-to/troubleshoot.md)
 
-The repository contains the Python handlers, the DCM definitions and the Azure Pipelines YAML. Maintainers can publish these guides through a separate documentation pipeline. [Browse snow-adf on GitHub](https://github.com/MiguelElGallo/snow-adf) · [Publish the documentation](how-to/publish-docs.md)
+Azure DevOps signs in to Snowflake with the release identity. During a SQL call, the procedures use the runtime identity to reach Azure Resource Manager. Select the diagram to enlarge it. [How federation works](explanation/federation.md)
+
+[![Azure DevOps deploys to Snowflake. At runtime the procedure exchanges a Snowflake assertion for an Azure token, calls Data Factory and returns the run ID or status.](assets/federated-adf.png)](assets/federated-adf.png)
+
+[Source repository](https://github.com/MiguelElGallo/snow-adf) · [Publish the documentation](how-to/publish-docs.md)

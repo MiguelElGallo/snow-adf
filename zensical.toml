@@ -9,10 +9,11 @@ extra_css = ["stylesheets/snow-adf.css"]
 nav = [
   { "Overview" = "index.md" },
   { "Tutorials" = [
-    { "Deploy and verify the tool" = "tutorials/deploy-and-run.md" },
+    { "Deploy and verify the procedures" = "tutorials/deploy-and-run.md" },
     { "Trace Snowflake federation" = "tutorials/snowflake-wif.md" },
   ] },
   { "How-to guides" = [
+    { "Start or check a pipeline from SQL" = "how-to/call-a-pipeline.md" },
     { "Run the administrator bootstrap" = "how-to/administrator-bootstrap.md" },
     { "Configure identity and access" = "how-to/identity-access.md" },
     { "Use Entra app registrations" = "how-to/use-app-registrations.md" },
