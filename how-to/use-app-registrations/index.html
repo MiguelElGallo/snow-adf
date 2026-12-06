@@ -1,0 +1,1241 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Deploy and use Snowflake procedures that start and monitor Azure Data Factory pipelines with workload identity federation.">
+      
+      
+      
+        <link rel="canonical" href="https://miguelelgallo.github.io/snow-adf/how-to/use-app-registrations/">
+      
+      
+      
+      
+        <link rel="prev" href="../identity-access/">
+      
+      
+        <link rel="next" href="../enroll-pipelines/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.1.5">
+    
+    
+      
+        <title>Use Entra app registrations - Snow ADF</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/snow-adf.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Snow ADF" class="md-header__button md-logo" aria-label="Snow ADF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-workflow" viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Snow ADF
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Use Entra app registrations
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="teal" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/MiguelElGallo/snow-adf" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    MiguelElGallo/snow-adf
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Snow ADF" class="md-nav__button md-logo" aria-label="Snow ADF" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-workflow" viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>
+
+    </a>
+    Snow ADF
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/MiguelElGallo/snow-adf" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    MiguelElGallo/snow-adf
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Overview
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tutorials
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Tutorials
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/deploy-and-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Deploy and verify the tool
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/snowflake-wif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trace Snowflake federation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How-to guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  How-to guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administrator-bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run the administrator bootstrap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../identity-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configure identity and access
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Entra app registrations
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Entra app registrations
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#identify-the-two-principals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Identify the two principals
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-where-the-pipelines-will-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Choose where the pipelines will run
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configure-deployment-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configure deployment access
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configure-the-app-that-calls-data-factory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configure the app that calls Data Factory
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-was-verified-for-020" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What was verified for 0.2.0
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../enroll-pipelines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Register Azure Pipelines
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshoot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshoot a call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../publish-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Publish the documentation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation settings
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/procedures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stored procedures
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Explanation
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Explanation
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/federation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How federation works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#identify-the-two-principals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Identify the two principals
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-where-the-pipelines-will-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Choose where the pipelines will run
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configure-deployment-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configure deployment access
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configure-the-app-that-calls-data-factory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configure the app that calls Data Factory
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-was-verified-for-020" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What was verified for 0.2.0
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="use-entra-app-registrations-for-federation">Use Entra app registrations for federation<a class="headerlink" href="#use-entra-app-registrations-for-federation" title="Permanent link">&para;</a></h1>
+<p>Snow ADF can deploy and call Data Factory with two single-tenant <strong>app registrations</strong>. Use this route when your directory team owns application credentials. The standard <code>setup.py</code> workflow provisions two <strong>user-assigned managed identities</strong> and verifies their Azure resource IDs. For app registrations, the directory, Azure and DevOps administrators configure the bindings below. The Snowflake procedures and release commands are shared by both routes. <a href="../administrator-bootstrap/">Managed identity setup</a> · <a href="../../explanation/federation/#could-an-app-registration-call-data-factory">How the Power BI example compares</a></p>
+<p>The application owner or an authorized Entra administrator manages the federated credentials. An Azure RBAC administrator grants the two service principals access at their resource scopes. Creating the custom factory role also requires permission to write role definitions at its assignable scope.</p>
+<h2 id="identify-the-two-principals">Identify the two principals<a class="headerlink" href="#identify-the-two-principals" title="Permanent link">&para;</a></h2>
+<p>In <strong>Microsoft Entra ID → App registrations</strong>, register a release app and a separate runtime app in the factory’s tenant. Use federated credentials for both. The client credentials flow requires no redirect URI, password or certificate. For each app, record the <strong>Application (client) ID</strong> from its Overview and the <strong>Object ID</strong> of its service principal from <strong>Enterprise applications</strong>. The app registration also has its own object ID, which identifies the application object when managing credentials through Microsoft Graph. <a href="https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app">Microsoft’s app registration guide</a> · <a href="https://learn.microsoft.com/en-us/entra/identity-platform/app-objects-and-service-principals">Application objects and service principals</a></p>
+<table>
+<thead>
+<tr>
+<th>Where the value goes</th>
+<th>Release app</th>
+<th>Runtime app</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application (client) ID</td>
+<td>Azure DevOps ARM service connection</td>
+<td><code>RUNTIME_CLIENT_ID</code> in the release job</td>
+</tr>
+<tr>
+<td>Enterprise application object ID</td>
+<td>Snowflake service user’s Azure WIF subject and the scoped Azure Reader grant</td>
+<td>Azure role assignment on the target factory</td>
+</tr>
+<tr>
+<td>Issuer and subject trusted by the app</td>
+<td>Exact values from the Azure DevOps service connection</td>
+<td>Exact values from <code>DESC SECRET &lt;DATABASE&gt;.API.ADF_IDENTITY</code></td>
+</tr>
+<tr>
+<td>Audience on the app’s credential</td>
+<td><code>api://AzureADTokenExchange</code></td>
+<td><code>api://AzureADTokenExchange</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="choose-where-the-pipelines-will-run">Choose where the pipelines will run<a class="headerlink" href="#choose-where-the-pipelines-will-run" title="Permanent link">&para;</a></h2>
+<p>One installation uses <strong>one Azure DevOps service connection</strong>. Deploy and smoke share it to sign in to Snowflake as the release principal. When either public procedure calls Data Factory, Snowflake uses the runtime app credential. It needs no Azure DevOps service connection.</p>
+<ul>
+<li><strong>New private project.</strong> Use the shipped names <code>sc-snow-adf-deploy</code> and <code>snow-adf</code> for the connection and Library group. Enroll the two product YAML definitions with <code>register.py --definitions-only</code>. <a href="../enroll-pipelines/#select-and-inspect-a-dedicated-folder">Folder enrollment</a></li>
+<li><strong>Alongside a managed-identity installation in the same project.</strong> Create a second, distinctly named ARM service connection, a separate Library group, separate pipeline definitions and a separate Snowflake database. In the alternative installation’s private repository, set <code>inputs.azureSubscription</code> in <code>.ado/templates/release-job.yml</code> to the new connection name and <code>group</code> in <code>.ado/variables/runtime.yml</code> to the new Library group. Point the new definitions at this repository’s deploy and smoke YAML on private <code>main</code>. Give only those definitions access to the new resources.</li>
+</ul>
+<h2 id="configure-deployment-access">Configure deployment access<a class="headerlink" href="#configure-deployment-access" title="Permanent link">&para;</a></h2>
+<ol>
+<li>In a private Azure DevOps project, create an <strong>Azure Resource Manager</strong> service connection using <strong>App registration or Managed identity (manual) → Workload identity federation</strong>. Enter the <strong>release app’s client ID</strong>, directory ID and subscription. Keep the connection open while you copy its generated issuer and subject. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops">Azure DevOps manual connection setup</a></li>
+<li>Open the <strong>release app registration → Certificates &amp; secrets → Federated credentials → Add credential → Other issuer</strong>. Enter those two values exactly, choose an explicit subject, and set the audience from the table. Give the release service principal enough visibility for the Azure CLI task to select the subscription. The test used <strong>Reader on one resource</strong> within the subscription. Once the credential and Reader assignment have propagated, return to Azure DevOps and select <strong>Verify and save</strong>. Snowflake grants the DCM deployment privileges. <a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust">Configure an external issuer</a></li>
+<li>In the target Entra tenant, verify the enterprise application for Snowflake’s published resource. In Snowflake, bind the dedicated service user to <code>TYPE = AZURE</code>, issuer <code>https://login.microsoftonline.com/&lt;tenant-id&gt;/v2.0</code>, and the <strong>release service principal’s object ID</strong>. Snowflake’s Azure WIF guide illustrates this binding with a managed identity. The app-registration result below was tested with the pinned Python connector. <a href="../identity-access/#check-the-enterprise-application-and-identity-names">Tenant enterprise application check</a> · <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation">Snowflake Azure WIF</a></li>
+</ol>
+<p>In <strong>Project settings → Service connections</strong>, the app-backed connection links to <strong>Manage App registration</strong>. Copy its issuer and entire subject from the live connection. The screenshot shortens these values for publication.</p>
+<p><a href="../../assets/devops-connection-app.png"><img alt="Azure DevOps ARM service connection showing Manage App registration and its masked federation settings." loading="lazy" src="../../assets/devops-connection-app.png" /></a></p>
+<p>In Entra, check the release app’s <strong>Explicit subject identifier</strong> and token-exchange audience against that connection.</p>
+<p><a href="../../assets/entra-app-release.png"><img alt="Release app registration showing the Microsoft issuer, the masked DevOps subject and the Azure AD token exchange audience." loading="lazy" src="../../assets/entra-app-release.png" /></a></p>
+<p>The Snowflake administrator can use the 0.2.0 bootstrap module from the release checkout with Python 3.11 or later and Snowflake CLI on the path. Select an existing warehouse, a dedicated target database name and a named local connection with <code>ACCOUNTADMIN</code>. Export <code>SNOWFLAKE_ACCOUNT</code>, <code>SNOWFLAKE_DATABASE</code>, <code>SNOWFLAKE_WAREHOUSE</code>, <code>SNOW_ADF_ADMIN_CONNECTION</code>, <code>ENTRA_TENANT_ID</code> and <code>RELEASE_SP_OBJECT_ID</code> in your shell.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">BOOTSTRAP_MODE</span><span class="o">=</span>plan<span class="w"> </span>python3<span class="w"> </span>-c<span class="w"> </span><span class="s1">'</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="s1">import os</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="s1">from scripts import snowflake_admin, snowflake_deploy</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="s1">config = snowflake_deploy.configuration()</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="s1">config["connection"] = os.environ["SNOW_ADF_ADMIN_CONNECTION"]</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="s1">snowflake_admin.run(</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="s1">    config,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="s1">    os.environ["ENTRA_TENANT_ID"],</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="s1">    os.environ["RELEASE_SP_OBJECT_ID"],</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="s1">    mode=os.environ["BOOTSTRAP_MODE"],</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="s1">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="s1">'</span>
+</code></pre></div>
+<p>Review the proposed SQL, then repeat with <code>BOOTSTRAP_MODE=apply</code> to approve individual changes. Repeat with <code>verify</code> to check the service user, roles, project, secret and egress. This module targets the database named in your environment. Use a distinct database when testing alongside an existing installation. <a href="https://github.com/MiguelElGallo/snow-adf/blob/0.2.0/scripts/snowflake_admin.py">Snowflake bootstrap source for 0.2.0</a></p>
+<h2 id="configure-the-app-that-calls-data-factory">Configure the app that calls Data Factory<a class="headerlink" href="#configure-the-app-that-calls-data-factory" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Run <code>DESC SECRET &lt;DATABASE&gt;.API.ADF_IDENTITY</code> as the Snowflake administrator. On the <strong>runtime app registration</strong>, add an <strong>Other issuer</strong> credential using the returned <code>workload_identity_federation_issuer</code> and <code>workload_identity_federation_subject</code>. Use an explicit subject and the audience in the table.</li>
+<li>
+<p>Assign the <a href="https://github.com/MiguelElGallo/snow-adf/blob/0.2.0/infra/runtime-role.json">two-action pipeline-runner role</a> to the <strong>runtime service principal’s object ID</strong> at the <strong>factory resource</strong>. Create or verify the custom role definition at the resource group, then use its role ID and the factory’s full ARM resource ID for the assignment. <a href="../identity-access/#verify-the-two-azure-assignments">Role and assignment checks</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>create<span class="w"> </span>--assignee-object-id<span class="w"> </span><span class="s2">"</span><span class="nv">$RUNTIME_SP_OBJECT_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--assignee-principal-type<span class="w"> </span>ServicePrincipal<span class="w"> </span>--role<span class="w"> </span><span class="s2">"</span><span class="nv">$ROLE_ID</span><span class="s2">"</span><span class="w"> </span>--scope<span class="w"> </span><span class="s2">"</span><span class="nv">$FACTORY_ID</span><span class="s2">"</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>list<span class="w"> </span>--assignee-object-id<span class="w"> </span><span class="s2">"</span><span class="nv">$RUNTIME_SP_OBJECT_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--scope<span class="w"> </span><span class="s2">"</span><span class="nv">$FACTORY_ID</span><span class="s2">"</span><span class="w"> </span>--query<span class="w"> </span><span class="s1">'[].{role:roleDefinitionId,scope:scope}'</span><span class="w"> </span>-o<span class="w"> </span>table
+</code></pre></div>
+</li>
+<li>
+<p>In the private Library group you selected for this installation, set <code>ADF_SUBSCRIPTION_ID</code>, <code>ADF_RESOURCE_GROUP</code>, <code>ADF_FACTORY_NAME</code>, <code>SNOWFLAKE_ACCOUNT</code>, <code>SNOWFLAKE_DATABASE</code> and <code>SNOWFLAKE_WAREHOUSE</code>. Set <code>RUNTIME_CLIENT_ID</code> to the <strong>runtime app’s client ID</strong>. Restrict access to the group and connection to the deploy and smoke definitions, review access by users and classic pipelines, and enable the server-side branch control on the connection for private <code>main</code>. <a href="../enroll-pipelines/#select-and-inspect-a-dedicated-folder">Folder enrollment</a> · <a href="../../reference/settings/">Target settings</a> · <a href="../identity-access/#bind-and-verify-each-federated-credential">Access checks</a></p>
+</li>
+<li>Queue <code>verify</code> and <code>plan</code>, review the DCM changes for your database, then queue <code>deploy</code>. Start an authorized pipeline through <code>TRIGGER_PIPELINE</code> and pass its returned UUID to <code>GET_PIPELINE_RUN</code>. For a read-only check, supply a known UUID to <code>snow-adf-smoke</code>. <a href="../../tutorials/deploy-and-run/">Deploy and call the procedures</a></li>
+</ol>
+<p>The runtime app’s <strong>Issuer</strong> comes from Snowflake. Compare the full subject from the secret to the credential’s <strong>Value</strong> field. Its audience is the same one used by the release app.</p>
+<p><a href="../../assets/entra-app-runtime.png"><img alt="Runtime app registration showing the Snowflake issuer, its masked identity subject and the Azure AD token exchange audience." loading="lazy" src="../../assets/entra-app-runtime.png" /></a></p>
+<h2 id="what-was-verified-for-020">What was verified for 0.2.0<a class="headerlink" href="#what-was-verified-for-020" title="Permanent link">&para;</a></h2>
+<p>A Microsoft-hosted Azure Pipelines job used the release app, Snowflake CLI 3.35.0 and Snowflake Python Connector 4.8.1 to deploy into the <code>API</code> schema of a separate Snowflake test database. Query and login history confirmed the dedicated service user used workload identity authentication. Deployments ran with the installation’s owner role. The smoke checks used its caller role.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Observed result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Install 0.1.0 through the app-backed connection</td>
+<td>DCM planned five changes. The deployment succeeded and a second plan reported zero drift. All three live procedure bodies matched the rendered 0.1.0 Git source.</td>
+</tr>
+<tr>
+<td>Upgrade the same test schema to 0.2.0</td>
+<td>DCM planned three procedure changes. All three stored bodies matched the rendered 0.2.0 source, including the updated Python docstrings. The worker contained the runtime app’s client ID, and the next plan reported zero drift.</td>
+</tr>
+<tr>
+<td>Call Data Factory from the upgraded procedures</td>
+<td><code>TRIGGER_PIPELINE</code> returned a new run ID for a control-flow-only ADF pipeline. <code>GET_PIPELINE_RUN</code> reported <code>Succeeded</code>. A separate Azure Resource Manager request matched all five returned fields (<code>runId</code>, <code>pipelineName</code>, <code>status</code>, <code>runStart</code> and <code>runEnd</code>). The app-backed status procedure also read a known failed run during testing.</td>
+</tr>
+<tr>
+<td>Check the existing managed-identity installation</td>
+<td>Its hosted verification succeeded, and its status procedure matched ARM on a known failed run. All three original procedure definitions retained their pre-test hashes after the upgrade in the separate database.</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../identity-access/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Configure identity and access">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Configure identity and access
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../enroll-pipelines/" class="md-footer__link md-footer__link--next" aria-label="Next: Register Azure Pipelines">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Register Azure Pipelines
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.sections","navigation.footer","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+    
+  </body>
+</html>

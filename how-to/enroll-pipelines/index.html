@@ -17,7 +17,7 @@
       
       
       
-        <link rel="prev" href="../identity-access/">
+        <link rel="prev" href="../use-app-registrations/">
       
       
         <link rel="next" href="../troubleshoot/">
@@ -471,6 +471,33 @@
     
   
   Configure identity and access
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../use-app-registrations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Entra app registrations
 
     
   </span>
@@ -992,9 +1019,9 @@
 <p>The tool uses two definitions in <strong>Azure DevOps → Pipelines → All</strong>. <code>snow-adf-deploy</code> loads <code>/.ado/deploy.yml</code> to verify, plan or deploy. <code>snow-adf-smoke</code> loads <code>/.ado/smoke.yml</code> to exercise the stored procedures. Both select Microsoft-hosted Ubuntu by default.</p>
 <h2 id="put-the-product-on-private-main">Put the product on private main<a class="headerlink" href="#put-the-product-on-private-main" title="Permanent link">&para;</a></h2>
 <p>Use the root of a private Azure Repos repository. Start both import paths by cloning the public release and reviewing its commit. Exporting its tracked files lets Azure Repos keep its own SHA-1 history.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>--branch<span class="w"> </span><span class="m">0</span>.1.0<span class="w"> </span>--single-branch<span class="w"> </span>https://github.com/MiguelElGallo/snow-adf.git<span class="w"> </span>snow-adf-public
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>--branch<span class="w"> </span><span class="m">0</span>.2.0<span class="w"> </span>--single-branch<span class="w"> </span>https://github.com/MiguelElGallo/snow-adf.git<span class="w"> </span>snow-adf-public
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>git<span class="w"> </span>-C<span class="w"> </span>snow-adf-public<span class="w"> </span>log<span class="w"> </span>-1<span class="w"> </span>--oneline
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>git<span class="w"> </span>-C<span class="w"> </span>snow-adf-public<span class="w"> </span>rev-parse<span class="w"> </span><span class="s1">'0.1.0^{commit}'</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>git<span class="w"> </span>-C<span class="w"> </span>snow-adf-public<span class="w"> </span>rev-parse<span class="w"> </span><span class="s1">'0.2.0^{commit}'</span>
 </code></pre></div>
 <p>For an empty destination, first read its remote refs. The commands below stage the public files only after Git successfully contacts the private repository and confirms it has no refs.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">PRIVATE_REPO_URL</span><span class="o">=</span><span class="s1">'&lt;empty private Azure Repos HTTPS clone URL&gt;'</span>
@@ -1028,8 +1055,12 @@
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>rsync<span class="w"> </span>-rcni<span class="w"> </span><span class="s2">"</span><span class="nv">$snapshot</span><span class="s2">/public/"</span><span class="w"> </span>snow-adf-private-existing/
 </code></pre></div>
 <p>Reconcile differences with the owners and preserve unrelated project files and the product’s settings ignore rules. Complete the private repository’s normal pull request process. Pin the resulting <strong>private main commit</strong> in the <a href="../../reference/settings/">installation settings</a>.</p>
+<p>In <strong>Repos → Files</strong> on private <code>main</code>, open <code>.ado</code>. The two product definitions point to <code>deploy.yml</code> and <code>smoke.yml</code>. Both use the shared job under <code>templates/</code> and load settings through <code>variables/</code>. The separate <code>publish-docs.yml</code> is for maintainers.</p>
+<p><a href="../../assets/devops-repo-folders.png"><img alt="Azure Repos Files with the .ado folder expanded on main, showing the pipeline YAML files, templates and variables." loading="lazy" src="../../assets/devops-repo-folders.png" width="550" /></a></p>
 <h2 id="select-and-inspect-a-dedicated-folder">Select and inspect a dedicated folder<a class="headerlink" href="#select-and-inspect-a-dedicated-folder" title="Permanent link">&para;</a></h2>
 <p>For a complete installation, <code>uv run scripts/setup.py configure</code> prompts for the folder and <code>uv run scripts/setup.py prepare</code> previews enrollment. <code>prepare --mode apply</code> registers the definitions and prepares the private service connection. <a href="../administrator-bootstrap/">Run the administrator bootstrap</a></p>
+<p>After enrollment, open <strong>Pipelines → All</strong> and expand the folder you chose. In this installation, <strong>Data Platform → Snow ADF</strong> contains the deploy and smoke definitions. Each green check marks the latest run of that definition.</p>
+<p><a href="../../assets/devops-pipeline-folder.png"><img alt="Azure Pipelines All view with Data Platform and Snow ADF expanded to show snow-adf-deploy and snow-adf-smoke." loading="lazy" src="../../assets/devops-pipeline-folder.png" width="520" /></a></p>
 <p>To register only the YAML files, use the following command from the reviewed checkout. The DevOps administrator needs Azure CLI authenticated for the private project. Folder-only registration uses the base CLI and Python’s standard library.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">org</span><span class="o">=</span><span class="s1">'https://dev.azure.com/&lt;organization&gt;'</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">project</span><span class="o">=</span><span class="s1">'&lt;private project&gt;'</span>
@@ -1131,7 +1162,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../identity-access/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Configure identity and access">
+          <a href="../use-app-registrations/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Use Entra app registrations">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -1141,7 +1172,7 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Configure identity and access
+                Use Entra app registrations
               </div>
             </div>
           </a>

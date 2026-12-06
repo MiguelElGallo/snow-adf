@@ -490,6 +490,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../use-app-registrations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Entra app registrations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../enroll-pipelines/" class="md-nav__link">
         
   
@@ -1044,7 +1071,7 @@
 <li>Merge the reviewed guides into public <code>main</code>. Sync the same <code>docs/</code> files and <code>zensical.toml</code> to private Azure Repos <code>main</code>. Record the resulting private commit.</li>
 <li>Make the dedicated publisher agent available. In <strong>Pipelines → snow-adf-docs → Run pipeline</strong>, select <code>main</code>. To queue an exact private commit from the CLI, run the command below.</li>
 <li>The job compares both sets of documentation inputs and builds the public sources. On first publication it creates <code>gh-pages</code> and enables Pages. On subsequent runs it checks the site's ownership marker, <code>.snow-adf-site</code>, and pushes a regular commit.</li>
-<li>The job requests each published guide, the stylesheet and both PNGs and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. <a href="https://miguelelgallo.github.io/snow-adf/">Snow ADF guides</a> · <a href="https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run">Azure Pipelines CLI</a></li>
+<li>The job requests each published guide, the stylesheet, diagrams and portal screenshots and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. <a href="https://miguelelgallo.github.io/snow-adf/">Snow ADF guides</a> · <a href="https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run">Azure Pipelines CLI</a></li>
 </ol>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">PRIVATE_COMMIT</span><span class="o">=</span><span class="s1">'&lt;full commit from private main&gt;'</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>az<span class="w"> </span>pipelines<span class="w"> </span>run<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>

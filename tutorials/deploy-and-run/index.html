@@ -592,6 +592,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../how-to/use-app-registrations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Entra app registrations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../how-to/enroll-pipelines/" class="md-nav__link">
         
   
@@ -1048,6 +1075,8 @@
 </tr>
 </tbody>
 </table>
+<p>The <strong>Run pipeline</strong> form opens with <code>plan</code> selected. For the first run in the table, select <code>verify</code>.</p>
+<p><a href="../../assets/devops-deploy-pipeline.png"><img alt="Deploy pipeline form on main with verify, plan and deploy actions and the hosted agent pool." loading="lazy" src="../../assets/devops-deploy-pipeline.png" width="470" /></a></p>
 <h2 id="start-a-pipeline-and-check-its-status">Start a pipeline and check its status<a class="headerlink" href="#start-a-pipeline-and-check-its-status" title="Permanent link">&para;</a></h2>
 <p>A Snowflake role administrator grants the installation's <code>&lt;DATABASE&gt;_CALLER</code> role to your application role, or directly to your user. In a worksheet, select the granted role and the configured warehouse. Replace the example role, database and values in angle brackets. If you have an existing run you prefer to read, copy its ID from <strong>Data Factory Studio → Monitor → Pipeline runs</strong> and go straight to the status call. <a href="../../reference/procedures/#give-an-existing-role-permission-to-call-the-api">Grant the caller role</a></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">USE</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">ANALYTICS_OPERATOR</span><span class="p">;</span>
@@ -1070,6 +1099,7 @@
 </code></pre></div>
 <p>The result contains <code>runId</code>, <code>pipelineName</code>, <code>status</code>, <code>runStart</code> and <code>runEnd</code>. Repeat the status call to see progress. An active run can have a null <code>runEnd</code>. A <code>Failed</code> result means the lookup worked and ADF recorded a pipeline failure. If a start returns no run ID, locate the request in Monitor before submitting it again. <a href="../../how-to/troubleshoot/#recover-a-run-id-after-an-uncertain-start">Resolve an uncertain start</a></p>
 <p>To verify the same completed run through Azure DevOps, queue <code>snow-adf-smoke</code> on <code>main</code>. Set <code>pipelineName</code> and <code>runId</code> to the observed values, leave <code>parametersJson</code> at <code>none</code>, and choose the matching <code>expectedStatus</code> of <code>Succeeded</code> or <code>Failed</code>. The job reads the existing run and compares its outcome. <a href="../snowflake-wif/">Follow the credentials used for this call</a></p>
+<p><a href="../../assets/devops-smoke-pipeline.png"><img alt="Smoke pipeline form with fields for the ADF pipeline name, start parameters or existing run ID, expected terminal status and agent pool." loading="lazy" src="../../assets/devops-smoke-pipeline.png" width="470" /></a></p>
 
 
 

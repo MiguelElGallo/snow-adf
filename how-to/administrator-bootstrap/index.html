@@ -592,6 +592,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../use-app-registrations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Entra app registrations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../enroll-pipelines/" class="md-nav__link">
         
   
@@ -1074,7 +1101,7 @@
 </code></pre></div>
 <p>You can review <code>--phase foundation</code>, <code>--phase identity</code> or <code>--phase egress</code> independently. Finish with <code>snowflake --connection my_admin --mode verify</code> to record all three readiness checks. Preserve the existing WIF secret during upgrades so its subject remains usable. <a href="../../tutorials/snowflake-wif/">Follow the runtime exchange</a></p>
 <h2 id="bind-the-two-trusts">Bind the two trusts<a class="headerlink" href="#bind-the-two-trusts" title="Permanent link">&para;</a></h2>
-<p>Each managed identity trusts a different issuer and subject. The Azure identity administrators preview the exact tuple from the issuing service, approve its creation if missing and send their verified results to DevOps.</p>
+<p>Each managed identity trusts a different issuer and subject. <a href="../identity-access/#bind-and-verify-each-federated-credential">Compare the two managed identity screens</a>. The Azure identity administrators preview the exact tuple from the issuing service, approve its creation if missing and send their verified results to DevOps.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>bind-ci
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>bind-ci<span class="w"> </span>--mode<span class="w"> </span>apply
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
