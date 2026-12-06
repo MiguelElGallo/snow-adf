@@ -113,7 +113,7 @@ def verify_live(site: Path, url: str, commit: str) -> None:
 
 
 def publish(work: Path) -> None:
-    """Build matching private and public documentation inputs, publish to gh-pages, and verify the live site."""
+    """Compare private and public inputs, then build, publish and verify the public site."""
     config = tomllib.loads((ROOT / "zensical.toml").read_text())["project"]
     repo_url = config["repo_url"]
     match = re.fullmatch(r"https://github\.com/([\w.-]+)/([\w.-]+)", repo_url)

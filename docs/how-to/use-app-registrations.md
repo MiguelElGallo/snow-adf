@@ -77,6 +77,11 @@ The runtime app’s **Issuer** comes from Snowflake. Compare the full subject fr
 
 ## What was verified for 0.2.0
 
-A Microsoft-hosted Azure Pipelines job signed in as the release app using Snowflake Python Connector 4.8.1. Snowflake query history matched the job’s query ID, service user and role, and login history recorded a successful workload identity login.
+A Microsoft-hosted Azure Pipelines job used the release app, Snowflake CLI 3.35.0 and Snowflake Python Connector 4.8.1 to deploy into the `API` schema of a separate Snowflake test database. Query and login history confirmed the dedicated service user used workload identity authentication. Deployments ran with the installation’s owner role. The smoke checks used its caller role.
 
-Inside Snowflake, the runtime app read an existing failed run and started a control-flow-only ADF pipeline that succeeded. For each run, the public status procedure matched a separate Azure Resource Manager request on all five returned fields (`runId`, `pipelineName`, `status`, `runStart` and `runEnd`).
+| Check | Observed result |
+| --- | --- |
+| Install 0.1.0 through the app-backed connection | DCM planned five changes. The deployment succeeded and a second plan reported zero drift. All three live procedure bodies matched the rendered 0.1.0 Git source. |
+| Upgrade the same test schema to 0.2.0 | DCM planned three procedure changes. All three stored bodies matched the rendered 0.2.0 source, including the updated Python docstrings. The worker contained the runtime app’s client ID, and the next plan reported zero drift. |
+| Call Data Factory from the upgraded procedures | `TRIGGER_PIPELINE` returned a new run ID for a control-flow-only ADF pipeline. `GET_PIPELINE_RUN` reported `Succeeded`. A separate Azure Resource Manager request matched all five returned fields (`runId`, `pipelineName`, `status`, `runStart` and `runEnd`). The app-backed status procedure also read a known failed run during testing. |
+| Check the existing managed-identity installation | Its hosted verification succeeded, and its status procedure matched ARM on a known failed run. All three original procedure definitions retained their pre-test hashes after the upgrade in the separate database. |
