@@ -68,7 +68,7 @@ You can review `--phase foundation`, `--phase identity` or `--phase egress` inde
 
 ## Bind the two trusts
 
-Each managed identity trusts a different issuer and subject. The Azure identity administrators preview the exact tuple from the issuing service, approve its creation if missing and send their verified results to DevOps.
+Each managed identity trusts a different issuer and subject. [Compare the two managed identity screens](identity-access.md#bind-and-verify-each-federated-credential). The Azure identity administrators preview the exact tuple from the issuing service, approve its creation if missing and send their verified results to DevOps.
 
 ```bash
 uv run scripts/setup.py bind-ci

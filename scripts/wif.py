@@ -20,11 +20,14 @@ REFRESH_SECONDS = 90
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+    """Keep the Azure Pipelines job token on the original assertion endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl) -> None:
+        """Return None so urllib rejects redirects during assertion refresh."""
 
 
 def oidc_url(uri: str, connection_id: str) -> str:
+    """Validate the job's HTTPS OIDC endpoint and bind it to the service connection ID."""
     parts = urllib.parse.urlsplit(uri)
     host = parts.hostname or ""
     trusted_host = host in {"dev.azure.com", "vstoken.dev.azure.com"} or (
@@ -50,6 +53,7 @@ def oidc_url(uri: str, connection_id: str) -> str:
 
 
 def fresh_assertion(url: str, job_token: str) -> str:
+    """Request a short-lived service connection assertion using the job access token."""
     request = urllib.request.Request(
         url,
         data=b"",
@@ -83,6 +87,7 @@ def fresh_assertion(url: str, job_token: str) -> str:
 
 
 def write_assertion(path: Path, token: str) -> None:
+    """Validate the JWT format and atomically replace the driver's assertion file."""
     if len(token) > 65536 or not re.fullmatch(
         r"[\w-]+\.[\w-]+\.[\w-]+", token, re.ASCII
     ):
@@ -95,6 +100,7 @@ def write_assertion(path: Path, token: str) -> None:
 
 
 def command(action: str, directory: Path, environment: dict[str, str]) -> list[str]:
+    """Build release arguments, moving smoke-test JSON into a private file when needed."""
     if action != "smoke":
         mode = "verify-ci" if action == "verify" else action
         return [sys.executable, str(SCRIPTS / "snowflake_deploy.py"), mode]
@@ -136,6 +142,11 @@ def command(action: str, directory: Path, environment: dict[str, str]) -> list[s
 
 
 def run(action: str) -> int:
+    """Run the release child with a private assertion file and return its exit status.
+
+    Refresh the assertion while the child runs and clean up its temporary files
+    when the job exits.
+    """
     temp_root = Path(os.environ["AGENT_TEMPDIRECTORY"]).resolve(strict=True)
     if temp_root.is_relative_to(SCRIPTS.parent):
         raise ValueError("The agent temporary directory must be outside the checkout.")
@@ -194,6 +205,7 @@ def run(action: str) -> int:
 
 
 def interrupted(signum, frame):
+    """Turn SIGTERM into an interrupt so the release child and its files are cleaned up."""
     raise KeyboardInterrupt
 
 

@@ -23,6 +23,7 @@ else:
 def register(
     ado, repo_name, settings, folder, *, definitions_only=False, verify_existing=False
 ):
+    """Enroll or verify the two YAML definitions in a dedicated private project folder."""
     if settings and any(is_placeholder(v) for v in settings.values()):
         raise ValueError("Replace the <placeholders> in the private settings file.")
     if not definitions_only:
@@ -42,6 +43,7 @@ def register(
 
 
 def main():
+    """Parse folder-enrollment options and run registration with operator confirmation for writes."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--organization", required=True)
     parser.add_argument("--project", required=True)

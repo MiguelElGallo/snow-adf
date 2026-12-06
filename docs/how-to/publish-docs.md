@@ -86,7 +86,7 @@ Under the project's `snow-adf-docs` agent pool, open **Pipeline permissions** an
 1. Merge the reviewed guides into public `main`. Sync the same `docs/` files and `zensical.toml` to private Azure Repos `main`. Record the resulting private commit.
 2. Make the dedicated publisher agent available. In **Pipelines → snow-adf-docs → Run pipeline**, select `main`. To queue an exact private commit from the CLI, run the command below.
 3. The job compares both sets of documentation inputs and builds the public sources. On first publication it creates `gh-pages` and enables Pages. On subsequent runs it checks the site's ownership marker, `.snow-adf-site`, and pushes a regular commit.
-4. The job requests each published guide, the stylesheet and both PNGs and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. [Snow ADF guides](https://miguelelgallo.github.io/snow-adf/) · [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run)
+4. The job requests each published guide, the stylesheet, diagrams and portal screenshots and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. [Snow ADF guides](https://miguelelgallo.github.io/snow-adf/) · [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run)
 
 ```bash
 PRIVATE_COMMIT='<full commit from private main>'

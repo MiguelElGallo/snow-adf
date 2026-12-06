@@ -95,4 +95,4 @@ CALL TRIGGER_PIPELINE(
 
 Submit the call once. Copy its `runId` into the status call to follow that specific run. If a timeout prevents you from receiving the UUID, use Monitor to find the submission before considering another start. [Start contract and parameter binding](../reference/procedures.md#trigger_pipeline)
 
-For a second example of the same exchange, the Power BI project uses a Snowflake-issued assertion to request a token for the Power BI API. [Power BI walkthrough](https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7) · [Power BI example repository](https://github.com/MiguelElGallo/Snow_WIF_PBI)
+The Power BI project uses an Entra app registration to exchange a Snowflake assertion for a Power BI token. [Compare app registrations and managed identities](../explanation/federation.md#could-an-app-registration-call-data-factory). [Power BI walkthrough](https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7) · [Power BI example repository](https://github.com/MiguelElGallo/Snow_WIF_PBI)

@@ -36,6 +36,7 @@ BRANCH_TASK = "86b05a0c-73e6-4f7d-b3cf-e38f3b39a75b"
 
 
 def az(*args: str, purpose: str, write: bool = False) -> Any:
+    """Log the purpose of an Azure CLI command and decode its JSON result."""
     command = ["az", *args, "--only-show-errors", "-o", "json"]
     announce(command, purpose, write=write)
     result = subprocess.run(
@@ -48,6 +49,8 @@ def az(*args: str, purpose: str, write: bool = False) -> Any:
 
 
 class DevOps:
+    """Access one Azure DevOps organization and project through the operator's Azure CLI login."""
+
     def __init__(
         self,
         organization: str,
@@ -74,6 +77,7 @@ class DevOps:
 
     @classmethod
     def from_job(cls):
+        """Select the organization and project of the current Azure Pipelines job."""
         return cls(os.environ["SYSTEM_COLLECTIONURI"], os.environ["SYSTEM_TEAMPROJECT"])
 
     def request(
@@ -88,6 +92,11 @@ class DevOps:
         private_body: bool = False,
         before_send: Callable[[], None] | None = None,
     ) -> Any:
+        """Call a project or organization REST route and decode its response.
+
+        Use private_body for payloads that must stay out of operator logs. The
+        before_send callback can recheck state after the operator approves a write.
+        """
         if private_body:
             # A build definition can carry unrelated variables. Its serialized contents stay out of terminal logs.
             path = None
@@ -150,6 +159,7 @@ class DevOps:
         return az(*args, purpose=purpose, write=not read)
 
     def permitted(self, kind: str, resource_id: str | int) -> set[int]:
+        """Return the authorized definition IDs, raising if the resource has open access."""
         route = f"pipelines/pipelinepermissions/{kind}/{resource_id}"
         state = self.request(
             route,
@@ -187,6 +197,10 @@ class DevOps:
         exclusive: bool = False,
         before_send: Callable[[], None] | None = None,
     ) -> None:
+        """Grant missing pipeline IDs and read back the resulting permissions.
+
+        Exclusive mode also rejects existing grants to definitions outside the list.
+        """
         route = f"pipelines/pipelinepermissions/{kind}/{resource_id}"
         version = "7.1-preview.1"
 
@@ -439,6 +453,7 @@ class DevOps:
             next_page = url + "&" + urlencode({"continuationToken": continuation})
 
     def definition(self, name: str, *, folder: str) -> dict:
+        """Resolve one pipeline by name and folder and fetch its full definition."""
         route = "build/definitions?" + urlencode({"name": name, "path": folder})
         matches = [
             item
@@ -454,6 +469,7 @@ class DevOps:
         return self.request(f"build/definitions/{matches[0]['id']}")
 
     def group(self) -> dict:
+        """Fetch the installation's Library variable group, requiring a unique match."""
         groups = self.request(
             "distributedtask/variablegroups?groupName=" + GROUP, version="7.1-preview.2"
         )["value"]
@@ -464,6 +480,7 @@ class DevOps:
     def save_group_values(
         self, group: dict, updates: dict[str, str], expected_names: set[str]
     ) -> None:
+        """Add missing nonsecret values and verify the group's contents and project binding."""
         values = group["variables"]
         if set(values) - expected_names or any(
             v.get("isSecret") for v in values.values()

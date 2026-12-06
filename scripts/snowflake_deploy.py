@@ -25,6 +25,7 @@ PRIVATE_SIGNATURE = (
 
 
 def setting(name):
+    """Read a required environment setting and reject an unexpanded pipeline variable."""
     value = os.environ.get(name, "").strip()
     if not value or value.startswith("$("):
         raise ValueError(f"Configure {name}.")
@@ -32,6 +33,7 @@ def setting(name):
 
 
 def identifier(value, name):
+    """Normalize an unquoted Snowflake identifier and reject unsupported names."""
     value = value.upper()
     if not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,239}", value):
         raise ValueError(f"{name} must be an unquoted Snowflake identifier.")
@@ -39,6 +41,7 @@ def identifier(value, name):
 
 
 def configuration():
+    """Resolve release object names, role names and the warehouse from the environment."""
     db = identifier(
         os.environ.get("SNOWFLAKE_DATABASE", "SNOW_ADF"), "SNOWFLAKE_DATABASE"
     )
@@ -54,6 +57,7 @@ def configuration():
 
 
 def execute(command, *, sql=None, cwd=None, env=None):
+    """Run Snowflake CLI and scrub bearer tokens and JWTs from failure diagnostics."""
     result = subprocess.run(
         command,
         input=sql,
@@ -88,6 +92,7 @@ def execute(command, *, sql=None, cwd=None, env=None):
 
 
 def cli(config, admin):
+    """Select the named administrator connection or the CI workload identity arguments."""
     if admin:
         command = [os.environ.get("SNOW_ADF_ADMIN_CLI", "snow")]
         name = config.get("connection") or os.environ.get("SNOW_ADF_ADMIN_CONNECTION")
@@ -119,10 +124,12 @@ def cli(config, admin):
 
 
 def announce(action, purpose, content):
+    """Print the operation, its purpose and the SQL or command for operator review."""
     print(f"[{action}] {purpose}\n{dedent(content).strip()}", flush=True)
 
 
 def query(config, sql, *, admin, purpose, action="READ ONLY"):
+    """Execute SQL through the selected Snowflake CLI connection and decode its JSON rows."""
     announce(action, purpose, sql)
     command, connection = cli(config, admin)
     raw = execute(
@@ -142,6 +149,7 @@ def query(config, sql, *, admin, purpose, action="READ ONLY"):
 
 
 def verify(config, *, admin):
+    """Verify the active account and role and, for CI, the service user and DCM project owner."""
     rows = query(
         config,
         """
@@ -210,6 +218,7 @@ def observations(config, checks):
 
 
 def role_grants(role):
+    """Build a labeled inventory query for a role's direct privileges."""
     return (
         f"Direct grants to {role}.",
         f"""
@@ -221,6 +230,7 @@ def role_grants(role):
 
 
 def user_checks(user):
+    """Build the queries for a service user's assigned roles and workload identity binding."""
     return [
         (
             f"Roles assigned to {user}.",
@@ -238,6 +248,7 @@ def user_checks(user):
 
 
 def egress_plan(db):
+    """Build an inline DCM plan that probes external access capability for both Azure hosts."""
     return f"""
         EXECUTE DCM PLAN FROM BEGIN
           DEFINE NETWORK RULE {db}.API.ADF_HOSTS MODE=EGRESS TYPE=HOST_PORT
@@ -250,6 +261,7 @@ def egress_plan(db):
 
 
 def check_egress_plan(rows):
+    """Validate the inline DCM response before the administrator proceeds with egress setup."""
     # Inline plans return a versioned changeset. Registered projects also
     # supply a status field in their output artifact.
     report = json.loads(rows[0]["result"])
@@ -265,12 +277,14 @@ def check_egress_plan(rows):
 
 
 def named_object(kind, name, columns, scope=""):
+    """Build an exact-name inventory query over the requested SHOW result."""
     # All arguments come from validated names or these fixed metadata queries.
     return f"""SHOW {kind} LIKE '{name}' {scope}
           ->> SELECT {columns} FROM $1 WHERE "name" = '{name}'"""
 
 
 def prepare_project(destination, config):
+    """Write the DCM manifest and package the canonical Python sources as template macros."""
     # Snow CLI resolves the manifest target before it sends templates to Snowflake.
     manifest = Template((SOURCE / "manifest.yml").read_text()).substitute(
         account=json.dumps(config["account"]),
@@ -298,10 +312,12 @@ def prepare_project(destination, config):
 
 
 def plain_fqn(value):
+    """Normalize quoting and case before matching a DCM object name."""
     return value.replace('"', "").upper()
 
 
 def is_product_procedure(name, db, *, allow_private):
+    """Match a qualified signature against the permitted public or private procedures."""
     signatures = (
         PUBLIC_SIGNATURES | {PRIVATE_SIGNATURE} if allow_private else PUBLIC_SIGNATURES
     )
@@ -311,6 +327,7 @@ def is_product_procedure(name, db, *, allow_private):
 
 
 def check_role_changes(changes, role, config):
+    """Validate each planned role change against the allowed procedure grants."""
     expected_privilege = "USAGE" if role == config["caller"] else "OWNERSHIP"
     for collection in changes:
         if collection.get("collection_name") != "grants" or not collection.get(
@@ -361,6 +378,7 @@ def check_role_changes(changes, role, config):
 
 
 def check_plan(report, config):
+    """Return a successful DCM changeset after validating its objects and privileges."""
     changes = report.get("changeset")
     if report.get("status", "SUCCESSFUL") != "SUCCESSFUL" or not isinstance(
         changes, list
@@ -392,12 +410,14 @@ def check_plan(report, config):
 
 
 def show_query_id(report, operation):
+    """Print the Snowflake query ID when DCM supplies one in its result metadata."""
     query_id = report.get("metadata", {}).get("query_id")
     if query_id:
         print(f"{operation} Snowflake query ID {query_id}", flush=True)
 
 
 def verify_worker_grants(config):
+    """Require the deployment owner to hold the private worker's only direct grant."""
     rows = query(
         config,
         f"""
@@ -421,6 +441,11 @@ def verify_worker_grants(config):
 
 
 def release(config, *, deploy):
+    """Plan changes to the registered DCM project using the CI identity.
+
+    Deploy mode applies a nonempty checked plan, then verifies zero drift and the
+    private worker's ownership.
+    """
     verify(config, admin=False)
     db = config["db"]
     enabled = query(
@@ -483,6 +508,7 @@ def release(config, *, deploy):
 
 
 def main():
+    """Dispatch the verify-ci, plan or deploy action selected by the release pipeline."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("verify-ci", "plan", "deploy"))
     args = parser.parse_args()

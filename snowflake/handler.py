@@ -17,6 +17,7 @@ MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 def canonical_uuid(value, name):
+    """Normalize a string UUID for an ARM path or run receipt."""
     if not isinstance(value, str):
         raise TypeError(f"{name} must be a UUID")
     try:
@@ -26,6 +27,7 @@ def canonical_uuid(value, name):
 
 
 def resource_path(subscription_id, resource_group, data_factory_name):
+    """Validate the factory coordinates and return its subscription-scoped ARM path."""
     subscription = canonical_uuid(subscription_id, "subscription_id")
     if (
         not isinstance(resource_group, str)
@@ -48,12 +50,14 @@ def resource_path(subscription_id, resource_group, data_factory_name):
 
 @cache
 def tls_context():
+    """Cache the TLS context that verifies Azure hosts with the bundled certifi roots."""
     import certifi
 
     return ssl.create_default_context(cafile=certifi.where())
 
 
 def transport_diagnostic(error):
+    """Extract exception types and numeric error codes safe to include in a run log."""
     # Whitelist diagnostics, as exception text can include sensitive request data.
     pending = [error]
     seen = set()
@@ -87,6 +91,7 @@ def transport_diagnostic(error):
 
 
 def read_json(response):
+    """Decode a bounded response body, returning None for oversized or invalid JSON."""
     data = response.read(MAX_RESPONSE_BYTES + 1)
     if len(data) > MAX_RESPONSE_BYTES:
         return None
@@ -156,6 +161,7 @@ def request_json(operation, method, host, path, body=None, headers=None):
 
 
 def arm_headers(assertion):
+    """Exchange the Snowflake assertion for the runtime identity's ARM bearer header."""
     form = urlencode(
         {
             "client_id": RUNTIME_CLIENT_ID,
@@ -179,6 +185,11 @@ def arm_headers(assertion):
 
 
 def trigger(factory, pipeline_name, parameters, assertion):
+    """Submit createRun once and return the UUID from the Azure receipt.
+
+    The request body contains the pipeline parameters directly. If Azure returns
+    an unusable receipt, the caller must reconcile the start in ADF Monitor.
+    """
     if (
         not isinstance(pipeline_name, str)
         or not 1 <= len(pipeline_name) <= 260
@@ -208,6 +219,7 @@ def trigger(factory, pipeline_name, parameters, assertion):
 
 
 def get_run(factory, run_id, assertion):
+    """Read one run, check its identity, and return its name, status and timestamps."""
     run_id = canonical_uuid(run_id, "run_id")
     path = f"{factory}/pipelineruns/{run_id}?{API_VERSION}"
     result = request_json(
@@ -237,6 +249,7 @@ def adf_request(
     target_name,
     parameters,
 ):
+    """Dispatch the private worker call for a pipeline name (START) or run UUID (STATUS)."""
     factory = resource_path(subscription_id, resource_group, data_factory_name)
     if action == "START":
         return trigger(factory, target_name, parameters, assertion)

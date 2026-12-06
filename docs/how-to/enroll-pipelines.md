@@ -7,9 +7,9 @@ The tool uses two definitions in **Azure DevOps → Pipelines → All**. `snow-a
 Use the root of a private Azure Repos repository. Start both import paths by cloning the public release and reviewing its commit. Exporting its tracked files lets Azure Repos keep its own SHA-1 history.
 
 ```bash
-git clone --branch 0.1.0 --single-branch https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
+git clone --branch 0.2.0 --single-branch https://github.com/MiguelElGallo/snow-adf.git snow-adf-public
 git -C snow-adf-public log -1 --oneline
-git -C snow-adf-public rev-parse '0.1.0^{commit}'
+git -C snow-adf-public rev-parse '0.2.0^{commit}'
 ```
 
 For an empty destination, first read its remote refs. The commands below stage the public files only after Git successfully contacts the private repository and confirms it has no refs.
@@ -54,9 +54,17 @@ rsync -rcni "$snapshot/public/" snow-adf-private-existing/
 
 Reconcile differences with the owners and preserve unrelated project files and the product’s settings ignore rules. Complete the private repository’s normal pull request process. Pin the resulting **private main commit** in the [installation settings](../reference/settings.md).
 
+In **Repos → Files** on private `main`, open `.ado`. The two product definitions point to `deploy.yml` and `smoke.yml`. Both use the shared job under `templates/` and load settings through `variables/`. The separate `publish-docs.yml` is for maintainers.
+
+[![Azure Repos Files with the .ado folder expanded on main, showing the pipeline YAML files, templates and variables.](../assets/devops-repo-folders.png){ width="550" loading="lazy" }](../assets/devops-repo-folders.png)
+
 ## Select and inspect a dedicated folder
 
 For a complete installation, `uv run scripts/setup.py configure` prompts for the folder and `uv run scripts/setup.py prepare` previews enrollment. `prepare --mode apply` registers the definitions and prepares the private service connection. [Run the administrator bootstrap](administrator-bootstrap.md)
+
+After enrollment, open **Pipelines → All** and expand the folder you chose. In this installation, **Data Platform → Snow ADF** contains the deploy and smoke definitions. Each green check marks the latest run of that definition.
+
+[![Azure Pipelines All view with Data Platform and Snow ADF expanded to show snow-adf-deploy and snow-adf-smoke.](../assets/devops-pipeline-folder.png){ width="520" loading="lazy" }](../assets/devops-pipeline-folder.png)
 
 To register only the YAML files, use the following command from the reviewed checkout. The DevOps administrator needs Azure CLI authenticated for the private project. Folder-only registration uses the base CLI and Python’s standard library.
 
