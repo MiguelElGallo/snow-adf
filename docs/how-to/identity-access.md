@@ -1,8 +1,13 @@
 # Grant and verify identity access
 
-Use this guide to review the permissions for one classic Azure Data Factory in Azure public cloud. The Azure resource administrator, Entra administrator and Azure DevOps administrator can each use their own workstation login. An identity owner can handle just one federation binding. For a first installation, follow the administrator handoff sequence. [Bootstrap with your administrators](administrator-bootstrap.md)
+Use this guide to grant or check access for one classic Azure Data Factory and two user-assigned managed identities. For a first installation, the bootstrap guide gives each administrator the commands in handoff order. Use the checks below when you own a particular grant or need to inspect it directly. [Administrator handoff sequence](administrator-bootstrap.md#find-your-step)
 
-If your directory team supplies app registrations, use the [tested app-registration setup](use-app-registrations.md).
+| Your responsibility | Start here |
+| --- | --- |
+| Azure resource and role assignments | [Check the target](#check-the-tenant-and-factory), then [verify the assignments](#verify-the-two-azure-assignments). |
+| Entra directory | [Check the Snowflake enterprise application](#check-the-enterprise-application-and-identity-names). For directory-owned release and runtime apps, follow [app registration setup](use-app-registrations.md). |
+| Release or runtime managed identity | [Compare your credential with the issuing service](#bind-and-verify-each-federated-credential). |
+| Snowflake | [Verify the release user and check a runtime call](#confirm-the-snowflake-end-of-both-trusts). |
 
 ## Agree on access with the administrators
 
@@ -52,7 +57,7 @@ az provider register -n Microsoft.ManagedIdentity --wait --subscription "$sub"
 
 ## Check the enterprise application and identity names
 
-The Entra administrator runs the directory commands in a session for the agreed tenant. A directory-only administrator can sign in with `az login --tenant "$tenant" --allow-no-subscriptions`. First compare the active tenant to the private settings.
+On the Entra administrator’s workstation, set `tenant` to the tenant UUID from the private settings. Run the directory commands in a session for that tenant. A directory-only administrator can sign in with `az login --tenant "$tenant" --allow-no-subscriptions`. First compare the active tenant to the private settings.
 
 ```bash
 az account show --query tenantId -o tsv
@@ -76,7 +81,6 @@ stable_id() {
   python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1].casefold()))' "$1"
 }
 tag=$(stable_id "$factory_id/snow-adf")
-role_id=$(stable_id "$factory_id/pipeline-runner")
 for name in "$ci" "$runtime"; do
   az identity show -g "$group" -n "$name" --subscription "$sub" \
     --query '{name:name,resource:id,tenant:tenantId,client:clientId,principal:principalId,tags:tags}' -o json
@@ -101,26 +105,29 @@ Repeat the two identity reads. The `snow-adf-installation` tag must equal `$tag`
 
 The **resource ID** sets an Azure scope. The **principal ID** identifies the tenant object for RBAC and, for CI, the Snowflake user binding. The **client ID** selects which identity to use for token exchange. Preserve all three identifiers for each identity.
 
-## Verify the two Azure assignments
+## Create or verify the factory runner role
 
-The role definition’s **assignable scope** is the resource group. The runtime **role assignment** is on the factory. Compare each principal’s visible grants before approving a write.
+The Azure RBAC administrator can use this step for either a managed identity or an app registration. Run it at the root of the reviewed checkout. Set the subscription, resource group and existing factory name on this workstation. The role definition belongs to the resource group, and its UUID is derived from the exact factory resource ID returned by Azure.
 
 ```bash
-reader='acdd72a7-3385-48ef-bd42-f606fba81ae7'
-ci_id=$(az identity show -g "$group" -n "$ci" --subscription "$sub" --query id -o tsv)
-ci_principal=$(az identity show -g "$group" -n "$ci" --subscription "$sub" --query principalId -o tsv)
-runtime_principal=$(az identity show -g "$group" -n "$runtime" --subscription "$sub" --query principalId -o tsv)
+sub='<subscription UUID>'
+group='<resource group>'
+factory='<factory name>'
+group_id="/subscriptions/$sub/resourceGroups/$group"
+factory_path="$group_id/providers/Microsoft.DataFactory/factories/$factory"
+factory_id=$(az resource show --ids "$factory_path" --subscription "$sub" --query id -o tsv)
+```
+
+Check that the returned ID names the intended factory before continuing. Calculate the same role UUID and display name as the installer and look for the definition.
+
+```bash
+role_id=$(python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1].casefold()))' "$factory_id/pipeline-runner")
 role_name="Snow ADF pipeline runner $(printf '%s' "$role_id" | cut -c1-12)"
 az role definition list --scope "$group_id" --custom-role-only true --subscription "$sub" \
   --query "[?name=='$role_id' || roleName=='$role_name'].{id:name,name:roleName,scopes:assignableScopes,permissions:permissions}" -o json
-for principal in "$ci_principal" "$runtime_principal"; do
-  az role assignment list --all --include-inherited --assignee-object-id "$principal" \
-    --fill-principal-name false --fill-role-definition-name false --subscription "$sub" \
-    --query '[].{id:id,principal:principalId,role:roleDefinitionId,scope:scope,condition:condition}' -o json
-done
 ```
 
-Expect the role definition to contain exactly `Microsoft.DataFactory/factories/pipelines/createrun/action` and `Microsoft.DataFactory/factories/pipelineruns/read` in one permission entry. The other action lists are empty. Each principal should have one unconditional assignment. For CI it is Reader on `ci_id`. For runtime it is the custom role on `factory_id`. The list covers assignments to those principals visible in this subscription. Review any group memberships, management-group grants and access in other subscriptions separately with the Azure access owner. [Check effective access to an Azure resource](https://learn.microsoft.com/en-us/azure/role-based-access-control/check-access)
+On an existing definition, verify the UUID, name and single assignable scope. Its one permission entry must contain exactly `Microsoft.DataFactory/factories/pipelines/createrun/action` and `Microsoft.DataFactory/factories/pipelineruns/read` in `actions`. The other action lists are empty. If a matching name has different settings, ask its owner to reconcile the definition.
 
 When the definition is absent, the following command preserves the deterministic role ID for this installation. The public `infra/runtime-role.json` supplies the two allowed actions. Re-run the definition lookup before assigning the role.
 
@@ -143,6 +150,26 @@ PY
 az rest --method put --subscription "$sub" --body "$role_body" \
   --url "https://management.azure.com$group_id/providers/Microsoft.Authorization/roleDefinitions/$role_id?api-version=2022-04-01"
 ```
+
+After the readback matches, give the verified `role_id` and `factory_id` to whoever assigns the runtime principal. App-registration teams can now [assign the runtime app](use-app-registrations.md#configure-the-app-that-calls-data-factory).
+
+## Verify the two Azure assignments
+
+For managed identities, use the same shell as the identity and role checks above. Confirm the runtime assignment on the factory and Reader on the release identity’s own resource.
+
+```bash
+reader='acdd72a7-3385-48ef-bd42-f606fba81ae7'
+ci_id=$(az identity show -g "$group" -n "$ci" --subscription "$sub" --query id -o tsv)
+ci_principal=$(az identity show -g "$group" -n "$ci" --subscription "$sub" --query principalId -o tsv)
+runtime_principal=$(az identity show -g "$group" -n "$runtime" --subscription "$sub" --query principalId -o tsv)
+for principal in "$ci_principal" "$runtime_principal"; do
+  az role assignment list --all --include-inherited --assignee-object-id "$principal" \
+    --fill-principal-name false --fill-role-definition-name false --subscription "$sub" \
+    --query '[].{id:id,principal:principalId,role:roleDefinitionId,scope:scope,condition:condition}' -o json
+done
+```
+
+Each principal should have one unconditional assignment. For CI it is Reader on `ci_id`. For runtime it is the custom role on `factory_id`. The list covers assignments to those principals visible in this subscription. Review any group memberships, management-group grants and access in other subscriptions separately with the Azure access owner. [Check effective access to an Azure resource](https://learn.microsoft.com/en-us/azure/role-based-access-control/check-access)
 
 Apply each missing grant at its exact scope after reviewing the principal and its current federated credentials. Restoring a missing grant gives the already-federated workload that access as soon as Azure propagates the change. The installer checks the corresponding `bind-ci.json` or `bind-runtime.json` in the same handoff directory. Obtain that record from the binding owner over your authenticated private channel. An Azure access owner can also verify the exact trust with its issuer, apply the reviewed repair, then repeat `resources --mode verify`.
 
@@ -176,7 +203,7 @@ Each identity trusts a different workload. A federated identity credential (FIC)
 | CI · `azure-devops` | The DevOps administrator supplies `prepare.json` from the ready private service connection `sc-snow-adf-deploy`. | The Snowflake connector requests an Entra token for resource `api://fd3f753b-eed3-462c-b6a7-a4b5bb650aad` and signs in as `<DATABASE>_CI`. |
 | Runtime · `snowflake-runtime` | The Snowflake administrator supplies `snowflake.json` with verified foundation and identity, from `DESC SECRET <DATABASE>.API.ADF_IDENTITY`. | The private worker asks Entra for an access token with scope `https://management.azure.com/.default` and calls the authorized factory. |
 
-To inspect either trust in the Azure portal, open **Managed Identities**, select the identity, then open **Settings → Federated credentials** and select its credential name. Compare the full issuer and subject in your portal with the values from the issuing service. The screenshots retain only the first three characters of each installation-specific value after any fixed prefix.
+To inspect either trust in the Azure portal, open **Managed Identities**, select the identity, then open **Settings → Federated credentials** and select its credential name. Compare the full issuer and subject in your portal with the values from the issuing service. Select a screenshot to enlarge it. Installation-specific values are masked. Use your own connection and secret for the full values.
 
 **Release identity · `azure-devops`.** Match **Issuer URL** and **Subject identifier** to the values generated by the Azure DevOps service connection. In the installation shown, the issuer uses `login.microsoftonline.com` and the subject starts with `/eid1/`.
 
@@ -210,7 +237,7 @@ DESC SECRET SNOW_ADF.API.ADF_IDENTITY
              "workload_identity_federation_subject" AS SUBJECT FROM $1;
 ```
 
-The Azure identity owner runs `bind-ci` or `bind-runtime` with the appropriate private handoffs. To review the native equivalent, set the four variables below for **one** identity at a time. List every credential first. An empty list permits creation after approval. Reuse an existing FIC only when it is the sole entry, its name matches, and the exact issuer, explicit subject and singleton audience match. An additional FIC, a claims-matching expression or a different tuple requires owner review.
+On a separate identity owner’s workstation, first set `sub` and `group` to the subscription UUID and resource group from the settings file. The Azure identity owner runs `bind-ci` or `bind-runtime` with the appropriate private handoffs. To review the native equivalent, set the four variables below for **one** identity at a time. List every credential first. An empty list permits creation after approval. Reuse an existing FIC only when it is the sole entry, its name matches, and the exact issuer, explicit subject and singleton audience match. An additional FIC, a claims-matching expression or a different tuple requires owner review.
 
 ```bash
 identity_name='<the selected CI or runtime identity name>'

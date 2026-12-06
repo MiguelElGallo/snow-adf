@@ -2,6 +2,8 @@
 
 Maintainers can publish the Zensical guides to GitHub Pages from a dedicated Azure DevOps pipeline. Customers installing the stored procedures can go directly to the [deployment tutorial](../tutorials/deploy-and-run.md).
 
+If `snow-adf-docs` is already registered, preview the change and go straight to [queue and verify a publication](#queue-and-verify-a-publication). For the first publication, also prepare the agent and register the publisher. Export the diagrams only when their HTML sources change.
+
 ## Preview a change
 
 From the repository root, build the site and start a local preview.
@@ -11,7 +13,7 @@ uvx --from zensical==0.1.5 zensical build --clean --strict
 uvx --from zensical==0.1.5 zensical serve
 ```
 
-Open the address in the terminal. Follow both tutorials from the home page, open the repository link, and view the diagram at a narrow screen width.
+The strict build should finish with `No issues found`. Open the local address printed by the preview server. From the home page, follow the SQL caller guide and both tutorials. At a narrow screen width, open the navigation menu and select a diagram or portal screenshot to view its labels at full resolution.
 
 ## Export the diagrams
 
@@ -43,6 +45,8 @@ gh repo view OWNER/REPOSITORY --json nameWithOwner,visibility,defaultBranchRef
 Substitute the public repository slug. Expect visibility `PUBLIC` and default branch `main`. For your own fork, update `repo_url`, `repo_name`, the matching project `site_url` in `zensical.toml`, and the links to the source repository.
 
 In **Organization settings → Agent pools**, create a self-hosted pool named `snow-adf-docs` with automatic project provisioning off. In the publishing project's **Project settings → Agent pools**, add this existing pool with open access off. Give the agent a dedicated operating-system account with its GitHub credential. A short-lived Linux container can host this agent. Keep Azure and Snowflake administrator credentials on the respective administrators’ workstations. [Azure DevOps agent pools and project access](https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/pools-queues?view=azure-devops)
+
+In **Organization settings → Agent pools → snow-adf-docs → Agents**, select **New agent**. On the dedicated host, install the agent package for its operating system, configure it for the organization and pool `snow-adf-docs`, and start the listener under the account you used for `gh auth status`. Before queuing a publication, refresh **Agents** and confirm the listener is **Online**. [Register and run a Linux agent](https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/linux-agent?view=azure-devops)
 
 ## Register the publisher
 
@@ -83,10 +87,12 @@ Under the project's `snow-adf-docs` agent pool, open **Pipeline permissions** an
 
 ## Queue and verify a publication
 
+For an existing publisher, find the `snow-adf-docs` definition in **Pipelines → All**. Check that it points to the private repository’s `/.ado/publish-docs.yml` on `main`. If you use the CLI below, set `org` to the organization URL, `project` to the private project name and `DOCS_ID` to this definition’s numeric ID.
+
 1. Merge the reviewed guides into public `main`. Sync the same `docs/` files and `zensical.toml` to private Azure Repos `main`. Record the resulting private commit.
 2. Make the dedicated publisher agent available. In **Pipelines → snow-adf-docs → Run pipeline**, select `main`. To queue an exact private commit from the CLI, run the command below.
 3. The job compares both sets of documentation inputs and builds the public sources. On first publication it creates `gh-pages` and enables Pages. On subsequent runs it checks the site's ownership marker, `.snow-adf-site`, and pushes a regular commit.
-4. The job requests each published guide, the stylesheet, diagrams and portal screenshots and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. [Snow ADF guides](https://miguelelgallo.github.io/snow-adf/) · [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run)
+4. The job requests each published guide, the stylesheet, diagrams and portal screenshots and compares their bytes with the build. Look for the published file paths in the job log and a successful result. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. [Snow ADF guides](https://miguelelgallo.github.io/snow-adf/) · [Azure Pipelines CLI](https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run)
 
 ```bash
 PRIVATE_COMMIT='<full commit from private main>'
