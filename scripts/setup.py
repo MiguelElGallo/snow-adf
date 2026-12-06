@@ -72,6 +72,7 @@ STEPS = {
 
 
 def ask(label: str, default: str = "") -> str:
+    """Prompt until the operator supplies a printable value or accepts the default."""
     while True:
         hint = f" [{default}]" if default else ""
         value = input(f"{label}{hint}: ").strip() or default
@@ -81,11 +82,13 @@ def ask(label: str, default: str = "") -> str:
 
 
 def confirm(question: str) -> bool:
+    """Require an explicit affirmative answer before changing installation state."""
     print(question, flush=True)
     return input("Approve this change? [y/N] ").strip().lower() in {"y", "yes"}
 
 
 def validate_settings(values: dict) -> dict[str, str]:
+    """Validate the installation variables and normalize the Azure subscription UUID."""
     settings = IDENTITY_NAMES | values
     if set(settings) != set(FIELDS) or any(
         not isinstance(value, str)
@@ -117,6 +120,7 @@ def validate_settings(values: dict) -> dict[str, str]:
 
 
 def collect_settings(previous: dict[str, str]) -> dict[str, str]:
+    """Prompt for installation variables using saved values and managed identity defaults."""
     defaults = {"SNOWFLAKE_DATABASE": "SNOW_ADF", **IDENTITY_NAMES}
     defaults.update(
         {key: value for key, value in previous.items() if not is_placeholder(value)}
@@ -127,6 +131,7 @@ def collect_settings(previous: dict[str, str]) -> dict[str, str]:
 
 
 def validate_coordinates(values: dict) -> dict[str, str]:
+    """Validate the private source revision and normalize the tenant, organization and folder."""
     if (
         not isinstance(values, dict)
         or set(values) != set(COORDINATES)
@@ -153,6 +158,7 @@ def validate_coordinates(values: dict) -> dict[str, str]:
 
 
 def choose_settings(path: Path) -> None:
+    """Collect installation and bootstrap values and save changed settings after approval."""
     print(f"Installation model: {MODEL}\nPrivate settings file: {path}")
     before = load_settings(path)
     settings = collect_settings(before)
@@ -177,6 +183,11 @@ def choose_settings(path: Path) -> None:
 
 
 def run_stage(args, settings: dict, coords: dict, directory: Path):
+    """Dispatch one administrator step using the handoffs for the selected installation.
+
+    Plan mode previews the stage. Completing an applicable apply or verify step
+    records its identifiers for the next administrator.
+    """
     stage, mode = args.step, args.mode
     target = {"variables": settings, "bootstrap": coords}
 
@@ -341,6 +352,7 @@ def run_stage(args, settings: dict, coords: dict, directory: Path):
 
 
 def main() -> None:
+    """Parse setup options and run configuration or a single administrator stage."""
     parser = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,

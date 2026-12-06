@@ -22,6 +22,8 @@ FOLDER_VERSION = "7.1-preview.2"
 
 @dataclass
 class FolderState:
+    """Snapshot of an Azure Pipelines GUI folder, its children and their definitions."""
+
     exists: bool
     children: list[str]
     definitions: list[dict]
@@ -31,6 +33,7 @@ class FolderState:
 
 
 def normalize_folder(value: str) -> str:
+    """Validate each named segment and return a rooted Azure Pipelines folder path."""
     if not isinstance(value, str):
         raise TypeError("Provide the name of a dedicated Azure Pipelines folder.")
     parts = value.replace("/", "\\").removeprefix("\\").split("\\")
@@ -61,6 +64,7 @@ def _repository(ado, repo_name):
 
 
 def matches_definition(definition, folder, repo, catalog=PRODUCT_PIPELINES):
+    """Check the definition's name, GUI folder, Git repository and product YAML path."""
     name = definition.get("name")
     process = definition.get("process") or {}
     source = definition.get("repository") or {}
@@ -160,6 +164,7 @@ def _check_progress(ado, folder, repo, expected):
 
 
 def create_folders(ado, folder):
+    """Create missing path segments in order and verify each against the folder inventory."""
     path = ""
     for segment in folder[1:].split("\\"):
         path += "\\" + segment
@@ -183,6 +188,7 @@ def create_folders(ado, folder):
 
 
 def show_enrollment_commands(ado, folder, repo, missing):
+    """Print the equivalent Azure CLI registrations for the missing definitions."""
     for name, yaml in missing.items():
         cli = [
             "az",
@@ -221,6 +227,11 @@ def enroll_definitions(
     verify_existing: bool = False,
     resume_ids: dict[str, int] | None = None,
 ) -> dict[str, int]:
+    """Register or verify the deploy and smoke definitions and return their IDs by name.
+
+    Fresh enrollment requires an empty folder. Resuming requires the recorded
+    IDs of unchanged definitions that have never run.
+    """
     folder = normalize_folder(folder)
     repo = _repository(ado, repo_name)
     initial = _inspect(ado, folder, repo)

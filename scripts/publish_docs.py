@@ -24,16 +24,24 @@ PUBLISHED_SAMPLES = (
     "tutorials/snowflake-wif/index.html",
     "assets/federated-adf.png",
     "assets/procedure-calls.png",
+    "assets/devops-repo-folders.png",
+    "assets/devops-pipeline-folder.png",
+    "assets/devops-deploy-pipeline.png",
+    "assets/devops-smoke-pipeline.png",
+    "assets/managed-identity-release.png",
+    "assets/managed-identity-runtime.png",
 )
 
 
 def command(*args: str, cwd: Path, stdin: str | None = None) -> str:
+    """Run a checked subprocess and return its trimmed standard output."""
     return subprocess.run(
         args, cwd=cwd, input=stdin, text=True, stdout=subprocess.PIPE, check=True
     ).stdout.strip()
 
 
 def git(cwd: Path, *args: str) -> str:
+    """Run Git using the publisher's GitHub CLI credentials for github.com."""
     return command(
         "git",
         "-c",
@@ -46,6 +54,7 @@ def git(cwd: Path, *args: str) -> str:
 
 
 def inputs(root: Path) -> dict[str, bytes]:
+    """Hash the site configuration and documentation files for source comparison."""
     paths = [root / "zensical.toml", *sorted((root / "docs").rglob("*"))]
     if any(path.is_symlink() for path in paths):
         raise SystemExit("Documentation inputs must be regular files and directories.")
@@ -57,6 +66,7 @@ def inputs(root: Path) -> dict[str, bytes]:
 
 
 def verify_build(staging: Path) -> Path:
+    """Require a nonempty rendered page for every guide and verify the release assets exist."""
     docs = staging / "docs"
     site = staging / "site"
     for source in docs.rglob("*.md"):
@@ -75,6 +85,7 @@ def verify_build(staging: Path) -> Path:
 
 
 def verify_live(site: Path, url: str, commit: str) -> None:
+    """Poll GitHub Pages until every guide, stylesheet and listed PNG matches the build."""
     names = set(PUBLISHED_SAMPLES)
     names.update(path.relative_to(site).as_posix() for path in site.rglob("index.html"))
     names.add("stylesheets/snow-adf.css")
@@ -98,6 +109,7 @@ def verify_live(site: Path, url: str, commit: str) -> None:
 
 
 def publish(work: Path) -> None:
+    """Build matching private and public documentation inputs, publish to gh-pages, and verify the live site."""
     config = tomllib.loads((ROOT / "zensical.toml").read_text())["project"]
     repo_url = config["repo_url"]
     match = re.fullmatch(r"https://github\.com/([\w.-]+)/([\w.-]+)", repo_url)

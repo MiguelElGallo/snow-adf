@@ -23,12 +23,15 @@ GRANT_COLUMNS = (
 
 @dataclass(frozen=True)
 class Change:
+    """A proposed SQL statement and the bootstrap phase that owns it."""
+
     phase: str
     sql: str
     before: str = "absent"
 
 
 def grants_on(kind, name):
+    """Build the SHOW query used to inspect an object's direct grants."""
     return f"SHOW GRANTS ON {kind} {name} ->> SELECT {GRANT_COLUMNS} FROM $1"
 
 
@@ -214,6 +217,7 @@ def inventory(c, phases=PHASES):
 
 
 def exactly(rows, expected, label):
+    """Require exactly one inventory row matching every expected field."""
     if len(rows) != 1 or any(rows[0].get(k) != v for k, v in expected.items()):
         raise ValueError(
             f"Unexpected {label}. Review its identity, ownership and configuration before continuing."
@@ -221,6 +225,7 @@ def exactly(rows, expected, label):
 
 
 def future_product_grants(kind, name, db):
+    """Build the query for future grants that could affect objects in the product schema."""
     return f"""SHOW FUTURE GRANTS IN {kind} {name}
         ->> SELECT "privilege" AS PRIVILEGE, "grant_on" AS KIND, "grantee_name" AS GRANTEE FROM $1
         WHERE REPLACE("grant_on", '_', ' ') IN ('PROCEDURE', 'SECRET', 'NETWORK RULE', 'DCM PROJECT')
@@ -228,6 +233,7 @@ def future_product_grants(kind, name, db):
 
 
 def grant_scope(rows, required_owner, allowed, label):
+    """Check object ownership and reject direct privileges outside the allowed grants."""
     owners = {
         (row["GRANTEE_TYPE"], row["GRANTEE"])
         for row in rows
@@ -263,6 +269,7 @@ def values(raw):
 
 
 def product_grants(c, key):
+    """Return the base grants expected for the caller or deployment role."""
     db, schema = c["db"], c["db"] + ".API"
     common = {
         ("USAGE", "WAREHOUSE", c["warehouse"]),
@@ -280,6 +287,7 @@ def product_grants(c, key):
 
 
 def plan_object(changes, state, key, phase, expected, sql):
+    """Validate an existing object's metadata or append its creation to the phase plan."""
     if state.get(key):
         exactly(state[key], expected, key)
     else:
@@ -287,6 +295,7 @@ def plan_object(changes, state, key, phase, expected, sql):
 
 
 def plan_foundation(c, state, tenant, principal):
+    """Plan missing database, roles, service user and deployment project from the inventory."""
     db, owner, caller, user, marker = (
         c["db"],
         c["owner"],
@@ -467,6 +476,7 @@ def plan_foundation(c, state, tenant, principal):
 
 
 def plan_identity(c, state):
+    """Plan the outbound WIF secret and access to it while preserving its existing subject."""
     owner, marker, secret = c["owner"], c["marker"], c["db"] + ".API.ADF_IDENTITY"
     changes = []
     plan_object(
@@ -506,6 +516,7 @@ def plan_identity(c, state):
 
 
 def plan_egress(c, state):
+    """Plan the network rule, external access integration and grants for the Azure endpoints."""
     owner, marker, db = c["owner"], c["marker"], c["db"]
     rule, eai, secret = (
         f"{db}.API.ADF_HOSTS",
@@ -631,6 +642,7 @@ def evaluate(c, state, tenant, principal, phases=PHASES):
 
 
 def guarded_sql(c, change):
+    """Wrap an approved change in a server-side check of the target account and active role."""
     account = c["account"].replace("'", "''")
     return f"""EXECUTE IMMEDIATE $$
 DECLARE

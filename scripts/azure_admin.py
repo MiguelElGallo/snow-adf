@@ -13,6 +13,8 @@ CREDENTIALS = {"ci": "azure-devops", "runtime": "snowflake-runtime"}
 
 
 def enterprise_app(cli, tenant_id):
+    """Check the tenant-local Snowflake service principal and handle a missing instance in the selected mode."""
+
     def tenant():
         active = cli.read(
             "account",
@@ -82,6 +84,7 @@ def enterprise_app(cli, tenant_id):
 
 
 def target(settings, subscription):
+    """Build the resource group and factory IDs and validate the two managed identity names."""
     group = settings["ADF_RESOURCE_GROUP"]
     factory = settings["ADF_FACTORY_NAME"]
     names = {
@@ -111,6 +114,7 @@ def target(settings, subscription):
 
 
 def subscription_account(cli, tenant_id):
+    """Require an enabled subscription in the selected tenant and return its account record."""
     account = cli.read(
         "account",
         "show",
@@ -154,6 +158,7 @@ def check_existing_binding(mode, purpose, identity, trust, proof):
 
 
 def resources(cli, settings, tenant_id, bindings=None):
+    """Inspect the factory, identities and RBAC, then plan or apply missing resources and assignments."""
     account = subscription_account(cli, tenant_id)
     group_id, factory_id, names = target(settings, cli.subscription)
     group = settings["ADF_RESOURCE_GROUP"]
@@ -370,6 +375,7 @@ def resources(cli, settings, tenant_id, bindings=None):
 
 
 def bind(cli, settings, tenant_id, purpose, azure, source):
+    """Reconcile one managed identity's credential with the issuer and subject in its source handoff."""
     group_id, factory_id, names = target(settings, cli.subscription)
     if azure is None or source is None:
         if cli.mode == "plan":

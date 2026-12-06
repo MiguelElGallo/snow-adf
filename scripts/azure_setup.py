@@ -23,6 +23,8 @@ RUNTIME_DEFAULT = "id-snow-adf-runtime"
 
 
 class AzureCLIError(RuntimeError):
+    """Preserve Azure CLI diagnostics and the service error code used for retry decisions."""
+
     def __init__(self, detail):
         super().__init__(detail)
         code = re.search(
@@ -34,6 +36,8 @@ class AzureCLIError(RuntimeError):
 
 
 class AzureCLI:
+    """Run scoped Azure CLI reads and mediate writes according to the operator's mode."""
+
     def __init__(self, subscription, mode, confirm):
         if mode not in {"plan", "apply"}:
             raise ValueError("Choose plan or apply.")
@@ -42,21 +46,28 @@ class AzureCLI:
         self.confirm = confirm
 
     def command(self, arguments):
+        """Build a JSON-output command scoped to the subscription when one is configured."""
         scope = ["--subscription", self.subscription] if self.subscription else []
         return ["az", *arguments, *scope, "--only-show-errors", "-o", "json"]
 
     def execute(self, command):
+        """Decode successful CLI output or raise AzureCLIError with the service diagnostic."""
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         if result.returncode:
             raise AzureCLIError(result.stderr.strip() or "Azure CLI request failed.")
         return json.loads(result.stdout) if result.stdout.strip() else None
 
     def read(self, *arguments, purpose):
+        """Print the purpose and command before executing an Azure lookup."""
         command = self.command(arguments)
         announce(command, purpose)
         return self.execute(command)
 
     def change(self, *arguments, purpose, recheck=None, propagation_codes=()):
+        """Preview a write or request approval and recheck before applying it.
+
+        Only the supplied propagation error codes qualify for a retry.
+        """
         command = self.command(arguments)
         if self.mode == "plan":
             print(
@@ -91,14 +102,17 @@ class AzureCLI:
 
 
 def installation(factory_id):
+    """Derive the stable installation tag from the factory's ARM ID."""
     return str(uuid5(NAMESPACE_URL, factory_id.casefold() + "/snow-adf"))
 
 
 def resource_role_id(factory_id):
+    """Derive the factory-specific UUID used for the custom role definition."""
     return str(uuid5(NAMESPACE_URL, factory_id.casefold() + "/pipeline-runner"))
 
 
 def role_definition(cli, group_id, factory_id):
+    """Return the role ID and a creation body if the exact custom role is missing."""
     role_id = resource_role_id(factory_id)
     role_name = f"Snow ADF pipeline runner {role_id[:12]}"
     permission = json.loads(ROLE_FILE.read_text(encoding="utf-8"))
@@ -152,6 +166,7 @@ def role_definition(cli, group_id, factory_id):
 
 
 def identity(cli, group_id, factory_id, name, purpose):
+    """Return the verified identity, or None when Azure reports ResourceNotFound."""
     try:
         return read_identity(cli, group_id, factory_id, name, purpose)
     except AzureCLIError as error:
@@ -161,6 +176,7 @@ def identity(cli, group_id, factory_id, name, purpose):
 
 
 def read_identity(cli, group_id, factory_id, name, purpose):
+    """Check the resource ID and installation tags and normalize the three identity UUIDs."""
     group = group_id.rsplit("/", 1)[-1]
     item = cli.read(
         "identity",
@@ -193,6 +209,7 @@ def read_identity(cli, group_id, factory_id, name, purpose):
 
 
 def assignment(cli, principal_id, scope, role_id):
+    """Return the expected assignment ID, or None for a principal with no visible grants."""
     rows = cli.read(
         "role",
         "assignment",
@@ -245,6 +262,7 @@ def wait_for(read, message):
 
 
 def grant(cli, principal_id, scope, role_id, *, verify_identity, trust=None):
+    """Plan or apply a missing scoped grant and verify its assignment ID after propagation."""
     name = str(uuid5(NAMESPACE_URL, f"{scope.casefold()}/{role_id}/{principal_id}"))
 
     def missing():
@@ -283,6 +301,7 @@ def grant(cli, principal_id, scope, role_id, *, verify_identity, trust=None):
 
 
 def validate_trust_input(issuer, subject):
+    """Validate the HTTPS issuer and exact subject before using them as credential metadata."""
     if (
         not isinstance(issuer, str)
         or not issuer.isascii()
@@ -310,6 +329,7 @@ def validate_trust_input(issuer, subject):
 
 
 def credential(cli, group, identity_name, name, expected=None):
+    """Read the sole federated credential and check its audience and optional issuer/subject pair."""
     rows = cli.read(
         "identity",
         "federated-credential",

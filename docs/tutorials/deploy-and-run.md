@@ -40,6 +40,10 @@ Open **Pipelines → your folder → snow-adf-deploy → Run pipeline**. Select 
 | `plan` | DCM lists the changes to the procedures and caller grants. On an up-to-date installation it can report no changes. |
 | `deploy` | The job computes a plan for its checkout, applies any changes, and verifies the private worker's grants. Look for `Verified zero DCM drift.` |
 
+The **Run pipeline** form opens with `plan` selected. For the first run in the table, select `verify`.
+
+[![Deploy pipeline form on main with verify, plan and deploy actions and the hosted agent pool.](../assets/devops-deploy-pipeline.png){ width="470" loading="lazy" }](../assets/devops-deploy-pipeline.png)
+
 ## Start a pipeline and check its status
 
 A Snowflake role administrator grants the installation's `<DATABASE>_CALLER` role to your application role, or directly to your user. In a worksheet, select the granted role and the configured warehouse. Replace the example role, database and values in angle brackets. If you have an existing run you prefer to read, copy its ID from **Data Factory Studio → Monitor → Pipeline runs** and go straight to the status call. [Grant the caller role](../reference/procedures.md#give-an-existing-role-permission-to-call-the-api)
@@ -73,3 +77,5 @@ CALL GET_PIPELINE_RUN($sub_id, $rg, $factory, $run_id);
 The result contains `runId`, `pipelineName`, `status`, `runStart` and `runEnd`. Repeat the status call to see progress. An active run can have a null `runEnd`. A `Failed` result means the lookup worked and ADF recorded a pipeline failure. If a start returns no run ID, locate the request in Monitor before submitting it again. [Resolve an uncertain start](../how-to/troubleshoot.md#recover-a-run-id-after-an-uncertain-start)
 
 To verify the same completed run through Azure DevOps, queue `snow-adf-smoke` on `main`. Set `pipelineName` and `runId` to the observed values, leave `parametersJson` at `none`, and choose the matching `expectedStatus` of `Succeeded` or `Failed`. The job reads the existing run and compares its outcome. [Follow the credentials used for this call](snowflake-wif.md)
+
+[![Smoke pipeline form with fields for the ADF pipeline name, start parameters or existing run ID, expected terminal status and agent pool.](../assets/devops-smoke-pipeline.png){ width="470" loading="lazy" }](../assets/devops-smoke-pipeline.png)

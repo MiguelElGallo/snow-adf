@@ -15,6 +15,10 @@ CALL {{ db }}.API.ADF_REQUEST(
 def call_worker(
     session, action, subscription_id, resource_group, factory, target, parameters
 ):
+    """Issue the assertion inside the bound worker CALL and return its run metadata.
+
+    Snowpark can return the OBJECT as a dict or as serialized JSON.
+    """
     if not isinstance(parameters, dict):
         raise TypeError("parameters must be a JSON object")
     values = [
@@ -42,6 +46,7 @@ def trigger(
     pipeline_name,
     parameters,
 ):
+    """Start the named ADF pipeline with its parameter object and return the runId."""
     return call_worker(
         session,
         "START",
@@ -54,6 +59,7 @@ def trigger(
 
 
 def get_run(session, subscription_id, resource_group, data_factory_name, run_id):
+    """Read the status and timestamps for an existing ADF run by UUID."""
     return call_worker(
         session,
         "STATUS",

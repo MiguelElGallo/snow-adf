@@ -77,17 +77,20 @@ RECIPIENTS = {
 
 
 def target_digest(target: dict) -> str:
+    """Hash the canonical target settings so handoffs bind to one installation revision."""
     data = json.dumps(target, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(data).hexdigest()
 
 
 def directory_for(parent: Path, target: dict) -> Path:
+    """Locate the handoff directory for these settings and the pinned private commit."""
     commit = target["bootstrap"]["commit"]
     return parent / "snow-adf-handoffs" / f"{commit[:12]}-{target_digest(target)[:16]}"
 
 
 @contextmanager
 def staged_text(directory: Path, text: str):
+    """Yield an owner-only temporary file for replacement and remove it on exit."""
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -134,6 +137,7 @@ def bind_directory(directory: Path, target: dict, *, claim: bool) -> None:
 
 
 def record_path(directory: Path, stage: str) -> Path:
+    """Resolve a registered stage to a private, nonsymlink handoff path."""
     if stage not in FIELDS:
         raise ValueError(f"Unknown handoff {stage}.")
     path = directory / (stage + ".json")
@@ -161,6 +165,7 @@ def payload(stage: str, values: dict) -> dict:
 
 
 def read(directory: Path, stage: str, target: dict) -> dict:
+    """Validate the stage and target of a handoff and return its allowed fields."""
     path = record_path(directory, stage)
     if not path.is_file():
         raise ValueError(
@@ -185,6 +190,7 @@ def read(directory: Path, stage: str, target: dict) -> dict:
 
 
 def save(directory: Path, stage: str, target: dict, values: dict) -> None:
+    """Atomically write the stage's verified identifiers in the target's handoff directory."""
     path = record_path(directory, stage)
     bind_directory(directory, target, claim=True)
     data = {

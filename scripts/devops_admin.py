@@ -79,6 +79,7 @@ def _main(ado, repo, commit):
 
 
 def _source(ado, repository, commit):
+    """Verify the private project, default branch, pinned commit and both product YAML files."""
     if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError(
             "Supply the full reviewed SHA-1 commit from private Azure Repos main."
@@ -145,6 +146,7 @@ def _values(group, expected, *, complete):
 
 
 def _endpoint(ado, project, azure, *, create=False):
+    """Resolve the release service connection and read its generated federation claims."""
     route = "serviceendpoint/endpoints"
     rows = ado.request(route + "?endpointNames=" + ENDPOINT)["value"]
     if len(rows) > 1:
@@ -234,6 +236,7 @@ def _endpoint(ado, project, azure, *, create=False):
 
 
 def _pair(ado, folder, repo):
+    """Verify the two enabled definitions and their bindings to the private main branch."""
     ids = enroll_definitions(ado, folder, repo["name"], verify_existing=True)
     for name, i in ids.items():
         row = ado.request(f"build/definitions/{i}")
@@ -314,6 +317,7 @@ def _handoff(ado, project, repo, folder, commit, azure, ids, ep):
 
 
 def _ready_bindings(azure, prepared, ci, runtime, snowflake, settings):
+    """Cross-check the identity and Snowflake handoffs before enabling release access."""
     if (
         not snowflake
         or not all(
@@ -806,6 +810,7 @@ def _migrate(
     agent_fenced,
     publisher_unused,
 ):
+    """Reconcile the legacy bootstrap pipeline and its grants before enrolling the release pair."""
     if not legacy_id or not archive_folder:
         raise ValueError(
             "Pin the legacy definition ID and a separate dedicated archive folder."

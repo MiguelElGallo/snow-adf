@@ -18,6 +18,7 @@ LOCAL_COPY = Path(".ado/variables/installation.local.yml")
 
 
 def default_path() -> Path:
+    """Prefer installation.yml while honoring an existing legacy settings.json."""
     directory = Path.home() / ".config" / "snow-adf"
     preferred = directory / "installation.yml"
     legacy = directory / "settings.json"
@@ -58,6 +59,7 @@ def require_private_path(path: Path) -> None:
 
 
 def yaml_parser():
+    """Load PyYAML on demand so legacy JSON settings need no YAML dependency."""
     try:
         return import_module("yaml")
     except ModuleNotFoundError:
@@ -68,6 +70,7 @@ def yaml_parser():
 
 
 def read_document(path: Path) -> dict:
+    """Read settings and optional bootstrap coordinates, including legacy flat JSON."""
     if not path.is_file():
         return {}
     source = path.read_text(encoding="utf-8")
@@ -93,6 +96,7 @@ def read_document(path: Path) -> dict:
 
 
 def load_settings(path: Path) -> dict[str, str]:
+    """Return the installation variables after checking their names and string values."""
     values = read_document(path).get("variables", {})
     if (
         not isinstance(values, dict)
@@ -106,12 +110,14 @@ def load_settings(path: Path) -> dict[str, str]:
 
 
 def is_placeholder(value: str) -> bool:
+    """Identify unresolved angle-bracket values from the installation example."""
     return "<" in value or ">" in value
 
 
 def save_settings(
     path: Path, settings: dict[str, str], bootstrap: dict[str, str] | None = None
 ) -> None:
+    """Atomically replace the private YAML or JSON file and verify the saved settings."""
     require_private_path(path)
     document = {"variables": settings}
     if bootstrap is not None:

@@ -29,15 +29,21 @@ STATUS_FIELDS = ("runId", "pipelineName", "status", "runStart", "runEnd")
 
 
 class SmokeError(Exception):
-    pass
+    """Report a smoke-test failure with the available run or query context."""
 
 
 class Cursor(Protocol):
+    """Subset of the Snowflake cursor interface needed to start or monitor a run."""
+
     def execute(
         self, command: str, params: tuple[str, ...] | None = None, *, timeout: int
-    ) -> object: ...
+    ) -> object:
+        """Execute a parameterized procedure call with a per-query timeout."""
+        ...
 
-    def fetchone(self) -> tuple | None: ...
+    def fetchone(self) -> tuple | None:
+        """Return the next result row or None when the cursor is exhausted."""
+        ...
 
 
 def read_payload(path: Path) -> str:
@@ -78,6 +84,7 @@ def error_reference(error: Exception) -> str:
 
 
 def retryable_read(error: Exception) -> bool:
+    """Recognize transient status-query and token-exchange failures during polling."""
     if isinstance(error, (TimeoutError, ConnectionError)):
         return True
     if str(getattr(error, "sqlstate", "")).startswith("08"):
@@ -91,6 +98,7 @@ def retryable_read(error: Exception) -> bool:
 
 
 def call(cursor: Cursor, sql: str, parameters: tuple[str, ...], timeout: int) -> dict:
+    """Execute a bound procedure call and decode its single run-metadata object."""
     cursor.execute(sql, parameters, timeout=timeout)
     row = cursor.fetchone()
     value = row[0] if row else None
@@ -108,6 +116,10 @@ def run_smoke(
     payload: str,
     expected: str,
 ) -> dict:
+    """Start the pipeline once and monitor the UUID returned in its receipt.
+
+    An uncertain start raises SmokeError so the operator can reconcile it in ADF.
+    """
     # ADF's createRun has no caller-supplied idempotency key. Only the status call is retried.
     try:
         receipt = call(
@@ -134,6 +146,11 @@ def monitor_run(
     run_id: str,
     expected: str,
 ) -> dict:
+    """Poll an existing run until its expected terminal status or the polling deadline.
+
+    Retry transient reads and verify that the returned metadata still identifies
+    the requested run and pipeline.
+    """
     deadline = time.monotonic() + POLL_TIMEOUT
     last_status = "awaiting first status"
     while (remaining := deadline - time.monotonic()) > 0:
@@ -178,6 +195,7 @@ def monitor_run(
 
 
 def main() -> int:
+    """Connect with the Snowflake caller role and start or monitor the selected pipeline."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline", required=True, help="Name of the ADF pipeline")
     source = parser.add_mutually_exclusive_group(required=True)
