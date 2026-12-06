@@ -28,6 +28,10 @@ PUBLISHED_SAMPLES = (
     "assets/devops-pipeline-folder.png",
     "assets/devops-deploy-pipeline.png",
     "assets/devops-smoke-pipeline.png",
+    "assets/devops-connection-managed.png",
+    "assets/devops-connection-app.png",
+    "assets/entra-app-release.png",
+    "assets/entra-app-runtime.png",
     "assets/managed-identity-release.png",
     "assets/managed-identity-runtime.png",
 )
@@ -109,7 +113,7 @@ def verify_live(site: Path, url: str, commit: str) -> None:
 
 
 def publish(work: Path) -> None:
-    """Build matching private and public documentation inputs, publish to gh-pages, and verify the live site."""
+    """Compare private and public inputs, then build, publish and verify the public site."""
     config = tomllib.loads((ROOT / "zensical.toml").read_text())["project"]
     repo_url = config["repo_url"]
     match = re.fullmatch(r"https://github\.com/([\w.-]+)/([\w.-]+)", repo_url)

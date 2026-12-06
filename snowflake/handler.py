@@ -185,7 +185,7 @@ def arm_headers(assertion):
 
 
 def trigger(factory, pipeline_name, parameters, assertion):
-    """Submit createRun once and return the UUID from the Azure receipt.
+    """Submit createRun once and return an object containing the Azure runId.
 
     The request body contains the pipeline parameters directly. If Azure returns
     an unusable receipt, the caller must reconcile the start in ADF Monitor.

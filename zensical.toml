@@ -15,6 +15,7 @@ nav = [
   { "How-to guides" = [
     { "Run the administrator bootstrap" = "how-to/administrator-bootstrap.md" },
     { "Configure identity and access" = "how-to/identity-access.md" },
+    { "Use Entra app registrations" = "how-to/use-app-registrations.md" },
     { "Register Azure Pipelines" = "how-to/enroll-pipelines.md" },
     { "Troubleshoot a call" = "how-to/troubleshoot.md" },
     { "Publish the documentation" = "how-to/publish-docs.md" },
