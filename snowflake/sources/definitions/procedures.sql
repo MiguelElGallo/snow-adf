@@ -1,6 +1,6 @@
-{# DCM renders the installation database and the tenant and client IDs of the
-   runtime managed identity. The SQL caller supplies the factory coordinates.
-   Azure role assignments on that identity determine which factories it can access. -#}
+{# DCM renders the installation database, tenant ID and runtime client ID.
+   The client can identify a managed identity or a registered application.
+   Factory access depends on Azure role assignments to its service principal. -#}
 {% set db = _snow.env_var("SNOWFLAKE_DATABASE") %}
 {% set tenant_id = _snow.env_var("AZURE_TENANT_ID") %}
 {% set runtime_client_id = _snow.env_var("RUNTIME_CLIENT_ID") %}

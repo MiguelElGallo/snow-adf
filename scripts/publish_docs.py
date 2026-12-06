@@ -28,6 +28,10 @@ PUBLISHED_SAMPLES = (
     "assets/devops-pipeline-folder.png",
     "assets/devops-deploy-pipeline.png",
     "assets/devops-smoke-pipeline.png",
+    "assets/devops-connection-managed.png",
+    "assets/devops-connection-app.png",
+    "assets/entra-app-release.png",
+    "assets/entra-app-runtime.png",
     "assets/managed-identity-release.png",
     "assets/managed-identity-runtime.png",
 )

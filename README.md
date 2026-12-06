@@ -7,6 +7,8 @@ Start an existing classic Azure Data Factory pipeline from Snowflake SQL. Pass i
 | **Deploy the procedures** | [Configure the installation, deploy with Azure DevOps and make your first SQL calls](https://miguelelgallo.github.io/snow-adf/tutorials/deploy-and-run/) |
 | **Learn workload identity federation (WIF)** | [Read an existing run, then follow Snowflake’s assertion through Microsoft Entra ID to Azure Resource Manager](https://miguelelgallo.github.io/snow-adf/tutorials/snowflake-wif/) |
 
+The standard installer uses two user-assigned managed identities. Teams that manage credentials on directory applications can follow the [tested app-registration setup](https://miguelelgallo.github.io/snow-adf/how-to/use-app-registrations/).
+
 From the reviewed checkout, see the setup steps with this command.
 
 ```bash

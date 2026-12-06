@@ -2,6 +2,8 @@
 
 Use this guide to review the permissions for one classic Azure Data Factory in Azure public cloud. The Azure resource administrator, Entra administrator and Azure DevOps administrator can each use their own workstation login. An identity owner can handle just one federation binding. For a first installation, follow the administrator handoff sequence. [Bootstrap with your administrators](administrator-bootstrap.md)
 
+If your directory team supplies app registrations, use the [tested app-registration setup](use-app-registrations.md).
+
 ## Agree on access with the administrators
 
 | Principal | Required access and purpose |
@@ -184,6 +186,10 @@ To inspect either trust in the Azure portal, open **Managed Identities**, select
 
 [![Runtime managed identity credential showing the Snowflake issuer, a masked Snowflake subject and the same token exchange audience.](../assets/managed-identity-runtime.png){ loading="lazy" }](../assets/managed-identity-runtime.png)
 
+In **Project settings → Service connections**, open the release connection. **Manage Managed Identity** links to its Azure identity. Compare the issuer and full subject here with the release identity’s federated credential. The deploy and smoke pipelines share this connection.
+
+[![Azure DevOps ARM service connection showing Manage Managed Identity and the masked release issuer and subject.](../assets/devops-connection-managed.png){ loading="lazy" }](../assets/devops-connection-managed.png)
+
 **Before the CI binding**, the DevOps owner checks the endpoint’s project, tenant, subscription and CI client ID. Under **Project settings → Service connections → sc-snow-adf-deploy → Security**, review the endpoint’s **User** and **Administrator** roles and any classic build or release pipelines that can use it. The pipeline permissions inventory covers YAML authorizations. A new endpoint must have **Open access** off and zero authorized pipeline IDs when its claims are handed to Azure. For adoption of an authorized endpoint, verify the existing deploy/smoke IDs, their private repository and YAML, the exact Library group and the enabled branch control. Limit who can edit these definitions, the repository, the endpoint and the group. [Azure Pipelines resource permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops)
 
 The DevOps owner can read the endpoint’s generated values directly. Use the URL-encoded private project name. Preserve issuer and subject exactly, including case and trailing slashes.
@@ -247,7 +253,7 @@ az role assignment create --assignee-object-id "$delegate_id" --assignee-princip
   --role "$fic_role" --scope "$identity_id" --subscription "$sub"
 ```
 
-Some organizations separately delegate ownership of an **existing app registration** to an Entra user. An authorized Entra administrator can inspect, grant and read back that directory ownership with the commands below. This optional example applies to a corporate app registration. Snow ADF uses the two Azure managed identities and Snowflake’s existing publisher app.
+Some organizations separately delegate ownership of an **existing app registration** to an Entra user. An authorized Entra administrator can inspect, grant and read back that directory ownership with the commands below. This optional example applies to a corporate app registration. The standard Snow ADF bootstrap uses the two Azure managed identities and Snowflake’s existing publisher app.
 
 ```bash
 app_object_id='<corporate app registration object ID>'

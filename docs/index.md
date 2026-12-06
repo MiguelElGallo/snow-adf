@@ -16,6 +16,7 @@ Azure DevOps signs in to Snowflake using the release identity. A procedure uses 
 ## Operate an installation
 
 - [Complete your administrator setup step](how-to/administrator-bootstrap.md) or [look up the required identities and permissions](how-to/identity-access.md).
+- [Use two Entra app registrations](how-to/use-app-registrations.md) for a directory-managed alternative.
 - [Enroll the two Azure DevOps pipelines](how-to/enroll-pipelines.md) or [look up a configuration setting](reference/settings.md).
 - [Check SQL arguments and return values](reference/procedures.md) or [diagnose a failed run](how-to/troubleshoot.md).
 
