@@ -46,7 +46,7 @@ def trigger(
     pipeline_name,
     parameters,
 ):
-    """Start the named ADF pipeline with its parameter object and return the runId."""
+    """Start the named ADF pipeline and return an object containing its runId."""
     return call_worker(
         session,
         "START",
