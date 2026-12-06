@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -426,6 +426,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -743,28 +770,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#how-a-call-reaches-data-factory" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        How a call reaches Data Factory
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#give-an-existing-role-permission-to-call-the-api" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Give an existing role permission to call the API
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#set-the-target-once" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -808,6 +813,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         GET_PIPELINE_RUN
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#give-an-existing-role-permission-to-call-the-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Give an existing role permission to call the API
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-a-call-reaches-data-factory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How a call reaches Data Factory
       </span>
     </span>
   </a>
@@ -958,28 +985,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#how-a-call-reaches-data-factory" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        How a call reaches Data Factory
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#give-an-existing-role-permission-to-call-the-api" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Give an existing role permission to call the API
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#set-the-target-once" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1029,6 +1034,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#give-an-existing-role-permission-to-call-the-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Give an existing role permission to call the API
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-a-call-reaches-data-factory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How a call reaches Data Factory
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1051,72 +1078,77 @@
 
 <h1 id="stored-procedure-reference">Stored procedure reference<a class="headerlink" href="#stored-procedure-reference" title="Permanent link">&para;</a></h1>
 <p>The installation exposes two owner-rights Python procedures in <code>&lt;DATABASE&gt;.API</code>. <code>TRIGGER_PIPELINE</code> starts one run of a published Azure Data Factory pipeline. <code>GET_PIPELINE_RUN</code> reads one run by UUID. Both return a Snowflake <code>VARIANT</code> containing a JSON object. The examples below use the default database <code>SNOW_ADF</code>. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/sources/definitions/procedures.sql">Procedure definitions</a></p>
-<h2 id="how-a-call-reaches-data-factory">How a call reaches Data Factory<a class="headerlink" href="#how-a-call-reaches-data-factory" title="Permanent link">&para;</a></h2>
-<p><a href="../../assets/procedure-calls.png"><img alt="TRIGGER_PIPELINE takes a pipeline name and parameter object. GET_PIPELINE_RUN takes an existing run ID. Each public procedure passes a Snowflake assertion and the inputs to ADF_REQUEST. The worker exchanges the assertion with Entra, sends a POST or GET to Azure Resource Manager and returns a run ID or five status fields to the SQL caller." src="../../assets/procedure-calls.png" /></a></p>
-<p>Both procedures take the subscription ID, resource group and factory name. Follow the left path to start a run or the right path to read one. Select the diagram to open it at full resolution. <a href="../../assets/procedure-calls.png">Download the PNG</a> · <a href="../../tutorials/snowflake-wif/">Trace the federation exchange</a></p>
-<h2 id="give-an-existing-role-permission-to-call-the-api">Give an existing role permission to call the API<a class="headerlink" href="#give-an-existing-role-permission-to-call-the-api" title="Permanent link">&para;</a></h2>
-<p>A Snowflake access administrator grants <code>&lt;DATABASE&gt;_CALLER</code> to an existing account role assigned to the application or its users. Substitute your installation database and application role. This grant allows members to start pipelines and read runs in the factory through the public procedures.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">USE</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">SECURITYADMIN</span><span class="p">;</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="k">GRANT</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">SNOW_ADF_CALLER</span><span class="w"> </span><span class="k">TO</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">ANALYTICS_OPERATOR</span><span class="p">;</span>
-</code></pre></div>
-<p>In the caller’s worksheet, select the assigned role and the warehouse configured at installation. Replace <code>ANALYTICS_WH</code> with its name. For a different installation database, substitute its name in <code>USE SCHEMA</code> and its <code>&lt;DATABASE&gt;_CALLER</code> role in the check.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">USE</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">ANALYTICS_OPERATOR</span><span class="p">;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">USE</span><span class="w"> </span><span class="n">SECONDARY</span><span class="w"> </span><span class="n">ROLES</span><span class="w"> </span><span class="k">NONE</span><span class="p">;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">USE</span><span class="w"> </span><span class="n">WAREHOUSE</span><span class="w"> </span><span class="n">ANALYTICS_WH</span><span class="p">;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">USE</span><span class="w"> </span><span class="k">SCHEMA</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">;</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">SELECT</span><span class="w"> </span><span class="k">CURRENT_ROLE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_WAREHOUSE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_DATABASE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_SCHEMA</span><span class="p">(),</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">       </span><span class="n">IS_ROLE_IN_SESSION</span><span class="p">(</span><span class="s1">'SNOW_ADF_CALLER'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">HAS_CALLER_ROLE</span><span class="p">;</span>
-</code></pre></div>
-<p>The row should show your assigned role, installation warehouse, database, schema <code>API</code> and <code>TRUE</code>. The caller inherits <code>USAGE</code> on the warehouse, database, schema and both public procedures. The procedure owner holds <code>USAGE</code> on the WIF secret and the external access integration. Only the owner holds a direct grant on the private <code>ADF_REQUEST</code> procedure. <a href="https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session">Snowflake role hierarchy check</a> · <a href="https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights">Owner-rights procedures</a></p>
+<table>
+<thead>
+<tr>
+<th>Procedure</th>
+<th>Required arguments, in order</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#trigger_pipeline"><code>TRIGGER_PIPELINE</code></a></td>
+<td>Subscription UUID, resource group, factory, published pipeline name, parameter object</td>
+<td>An object containing the new run ID</td>
+</tr>
+<tr>
+<td><a href="#get_pipeline_run"><code>GET_PIPELINE_RUN</code></a></td>
+<td>Subscription UUID, resource group, factory, existing run UUID</td>
+<td>One observation containing five run fields</td>
+</tr>
+</tbody>
+</table>
+<p>The caller supplies the Azure target on each call. The runtime principal’s Azure role assignments determine which factories it can reach. The standard installation grants it access on one factory. The Snowflake caller role can use both procedures. <a href="../../how-to/call-a-pipeline/#open-a-caller-session">Open a caller session</a></p>
 <h2 id="set-the-target-once">Set the target once<a class="headerlink" href="#set-the-target-once" title="Permanent link">&para;</a></h2>
 <p>Use the subscription UUID, resource group and resource name of the authorized factory. Keep these variables in the same worksheet session for either call below.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">SET</span><span class="w"> </span><span class="p">(</span><span class="n">adf_subscription_id</span><span class="p">,</span><span class="w"> </span><span class="n">adf_resource_group</span><span class="p">,</span><span class="w"> </span><span class="n">adf_factory</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="s1">'&lt;subscription UUID&gt;'</span><span class="p">,</span><span class="w"> </span><span class="s1">'&lt;resource group&gt;'</span><span class="p">,</span><span class="w"> </span><span class="s1">'&lt;factory name&gt;'</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">SET</span><span class="w"> </span><span class="p">(</span><span class="n">adf_subscription_id</span><span class="p">,</span><span class="w"> </span><span class="n">adf_resource_group</span><span class="p">,</span><span class="w"> </span><span class="n">adf_factory</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="s1">'&lt;subscription UUID&gt;'</span><span class="p">,</span><span class="w"> </span><span class="s1">'&lt;resource group&gt;'</span><span class="p">,</span><span class="w"> </span><span class="s1">'&lt;factory name&gt;'</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">);</span>
 </code></pre></div>
 <h2 id="trigger_pipeline">TRIGGER_PIPELINE<a class="headerlink" href="#trigger_pipeline" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>TRIGGER_PIPELINE(subscription_id VARCHAR, resource_group VARCHAR,
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>                 data_factory_name VARCHAR, pipeline_name VARCHAR,
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>                 parameters OBJECT) RETURNS VARIANT
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>TRIGGER_PIPELINE(subscription_id VARCHAR, resource_group VARCHAR,
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>                 data_factory_name VARCHAR, pipeline_name VARCHAR,
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>                 parameters OBJECT) RETURNS VARIANT
 </code></pre></div>
-<p>The top-level keys of <code>parameters</code> are the published pipeline’s parameter names. Supply values of the types that pipeline declares. An array parameter named <code>filenames</code> takes an array of strings, even for one filename. For a pipeline that declares no parameters, pass <code>OBJECT_CONSTRUCT()</code>. <a href="https://learn.microsoft.com/en-us/rest/api/datafactory/pipelines/create-run?view=rest-datafactory-2018-06-01">ADF create-run request body</a></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">adf_pipeline</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;published pipeline name&gt;'</span><span class="p">;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">TRIGGER_PIPELINE</span><span class="p">(</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="err">$</span><span class="n">adf_subscription_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_resource_group</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_pipeline</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="n">OBJECT_CONSTRUCT</span><span class="p">(</span><span class="s1">'filenames'</span><span class="p">,</span><span class="w"> </span><span class="n">ARRAY_CONSTRUCT</span><span class="p">(</span><span class="s1">'incoming/June orders.csv'</span><span class="p">,</span><span class="w"> </span><span class="s1">'incoming/O''Brien.csv'</span><span class="p">))</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">);</span>
+<p>All five arguments are required. The fifth must be an <code>OBJECT</code>. Omitting it does not match the signature, and SQL <code>NULL</code> is rejected. The top-level keys of <code>parameters</code> are the published pipeline’s parameter names. Supply values of the types that pipeline declares. An array parameter named <code>filenames</code> takes an array of strings, even for one filename. For a pipeline that declares no parameters, pass <code>OBJECT_CONSTRUCT()</code>. <a href="https://learn.microsoft.com/en-us/rest/api/datafactory/pipelines/create-run?view=rest-datafactory-2018-06-01">ADF create-run request body</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">adf_pipeline</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;published pipeline name&gt;'</span><span class="p">;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">TRIGGER_PIPELINE</span><span class="p">(</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="err">$</span><span class="n">adf_subscription_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_resource_group</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_pipeline</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="n">OBJECT_CONSTRUCT</span><span class="p">(</span><span class="s1">'filenames'</span><span class="p">,</span><span class="w"> </span><span class="n">ARRAY_CONSTRUCT</span><span class="p">(</span><span class="s1">'incoming/June orders.csv'</span><span class="p">,</span><span class="w"> </span><span class="s1">'incoming/O''Brien.csv'</span><span class="p">))</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">);</span>
 </code></pre></div>
-<p>Azure returns <code>{"runId":"&lt;ADF run UUID&gt;"}</code> when it accepts the request. Save that UUID to monitor the run. A timeout can happen after Azure accepts a start. Check the pipeline, parameters and submission time in <strong>Data Factory Studio → Monitor → Pipeline runs</strong> before submitting again. <a href="../../how-to/troubleshoot/#recover-a-run-id-after-an-uncertain-start">Recover a run ID</a></p>
+<p>Azure returns an object such as <code>{"runId":"11111111-2222-4333-8444-555555555555"}</code> when it accepts the request. Save that UUID to monitor the run. A timeout can happen after Azure accepts a start. Check the pipeline, parameters and submission time in <strong>Data Factory Studio → Monitor → Pipeline runs</strong> before submitting again. <a href="../../how-to/troubleshoot/#recover-a-run-id-after-an-uncertain-start">Recover a run ID</a></p>
 <h3 id="pass-application-data-from-python">Pass application data from Python<a class="headerlink" href="#pass-application-data-from-python" title="Permanent link">&para;</a></h3>
 <p>When filenames or other parameter values come from an application, pass them as data. This function takes an open Snowflake Python Connector connection configured with the installation’s caller role, warehouse, database and <code>API</code> schema. It serializes the supplied dictionary as JSON and lets the connector bind all five arguments. <code>PARSE_JSON</code> converts the final bound string to the <code>OBJECT</code> expected by the procedure. <a href="https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-example#binding-data">Python Connector parameter binding</a></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">start_pipeline</span><span class="p">(</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">connection</span><span class="p">,</span> <span class="n">subscription</span><span class="p">,</span> <span class="n">resource_group</span><span class="p">,</span> <span class="n">factory</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">parameters</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="p">):</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">payload</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">parameters</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_nan</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">with</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"USE SECONDARY ROLES NONE"</span><span class="p">)</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>            <span class="s2">"CALL TRIGGER_PIPELINE(</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, PARSE_JSON(</span><span class="si">%s</span><span class="s2">)::OBJECT)"</span><span class="p">,</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>            <span class="p">(</span><span class="n">subscription</span><span class="p">,</span> <span class="n">resource_group</span><span class="p">,</span> <span class="n">factory</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">payload</span><span class="p">),</span>
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>        <span class="p">)</span>
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>        <span class="n">value</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
-<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
-<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>    <span class="k">return</span> <span class="n">result</span><span class="p">[</span><span class="s2">"runId"</span><span class="p">]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">start_pipeline</span><span class="p">(</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">connection</span><span class="p">,</span> <span class="n">subscription</span><span class="p">,</span> <span class="n">resource_group</span><span class="p">,</span> <span class="n">factory</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">parameters</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">):</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">payload</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">parameters</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">allow_nan</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="k">with</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"USE SECONDARY ROLES NONE"</span><span class="p">)</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>            <span class="s2">"CALL TRIGGER_PIPELINE(</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, PARSE_JSON(</span><span class="si">%s</span><span class="s2">)::OBJECT)"</span><span class="p">,</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>            <span class="p">(</span><span class="n">subscription</span><span class="p">,</span> <span class="n">resource_group</span><span class="p">,</span> <span class="n">factory</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">payload</span><span class="p">),</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>        <span class="p">)</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>        <span class="n">value</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>    <span class="k">return</span> <span class="n">result</span><span class="p">[</span><span class="s2">"runId"</span><span class="p">]</span>
 </code></pre></div>
 <p>For example, <code>parameters = {"filenames": ["inbox/résumé 1.csv", "archive/O'Brien.csv"]}</code> passes two independent filenames. Spaces, quotes and Unicode characters stay in their strings. Include any other required parameters alongside <code>filenames</code> at the top level, using the pipeline’s declared names. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py">Public Python handler</a></p>
 <p><strong>Decimal precision.</strong> A high-precision JSON number nested in an <code>OBJECT</code> can lose digits when Snowflake passes it to Python. If every digit matters, declare that ADF parameter as a string and supply it as a JSON string, such as <code>{"amount":"9876543210.000000000123456789"}</code>. The receiving pipeline can convert it to its required decimal type. <a href="https://docs.snowflake.com/en/developer-guide/udf-stored-procedure-data-type-mapping#sql-python-data-type-mappings">Snowflake SQL and Python type mappings</a></p>
 <h2 id="get_pipeline_run">GET_PIPELINE_RUN<a class="headerlink" href="#get_pipeline_run" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>GET_PIPELINE_RUN(subscription_id VARCHAR, resource_group VARCHAR,
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>                 data_factory_name VARCHAR, run_id VARCHAR) RETURNS VARIANT
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>GET_PIPELINE_RUN(subscription_id VARCHAR, resource_group VARCHAR,
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>                 data_factory_name VARCHAR, run_id VARCHAR) RETURNS VARIANT
 </code></pre></div>
-<p>Supply the UUID returned by <code>TRIGGER_PIPELINE</code> or an existing run UUID from Data Factory Monitor. You can use this call independently of the start procedure. Each call obtains the current status once.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">adf_run_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;existing ADF run UUID&gt;'</span><span class="p">;</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">GET_PIPELINE_RUN</span><span class="p">(</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="err">$</span><span class="n">adf_subscription_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_resource_group</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_run_id</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="p">);</span>
+<p>All four arguments are required. Supply the UUID returned by <code>TRIGGER_PIPELINE</code> or an existing run UUID from Data Factory Monitor. You can use this call independently of the start procedure. Each call obtains the current status once.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">adf_run_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;existing ADF run UUID&gt;'</span><span class="p">;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">GET_PIPELINE_RUN</span><span class="p">(</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="err">$</span><span class="n">adf_subscription_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_resource_group</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">adf_run_id</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="p">);</span>
 </code></pre></div>
 <table>
 <thead>
@@ -1145,6 +1177,23 @@
 </tbody>
 </table>
 <p>A successful lookup can return <code>Failed</code> or <code>Cancelled</code> because <code>status</code> describes the ADF pipeline. Run activity details and diagnostics are available in Data Factory Monitor. <a href="https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01">ADF run response</a> · <a href="../../tutorials/snowflake-wif/">Follow a status lookup through federation</a></p>
+<h2 id="give-an-existing-role-permission-to-call-the-api">Give an existing role permission to call the API<a class="headerlink" href="#give-an-existing-role-permission-to-call-the-api" title="Permanent link">&para;</a></h2>
+<p>A Snowflake access administrator grants <code>&lt;DATABASE&gt;_CALLER</code> to an existing account role assigned to the application or its users. Substitute your installation database and application role. This grant allows members to start pipelines and read runs in the factory through the public procedures.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">USE</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">SECURITYADMIN</span><span class="p">;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">GRANT</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">SNOW_ADF_CALLER</span><span class="w"> </span><span class="k">TO</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">ANALYTICS_OPERATOR</span><span class="p">;</span>
+</code></pre></div>
+<p>In the caller’s worksheet, select the assigned role and the warehouse configured at installation. Replace <code>ANALYTICS_WH</code> with its name. For a different installation database, substitute its name in <code>USE SCHEMA</code> and its <code>&lt;DATABASE&gt;_CALLER</code> role in the check.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">USE</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">ANALYTICS_OPERATOR</span><span class="p">;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">USE</span><span class="w"> </span><span class="n">SECONDARY</span><span class="w"> </span><span class="n">ROLES</span><span class="w"> </span><span class="k">NONE</span><span class="p">;</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">USE</span><span class="w"> </span><span class="n">WAREHOUSE</span><span class="w"> </span><span class="n">ANALYTICS_WH</span><span class="p">;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">USE</span><span class="w"> </span><span class="k">SCHEMA</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">;</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">SELECT</span><span class="w"> </span><span class="k">CURRENT_ROLE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_WAREHOUSE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_DATABASE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_SCHEMA</span><span class="p">(),</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">       </span><span class="n">IS_ROLE_IN_SESSION</span><span class="p">(</span><span class="s1">'SNOW_ADF_CALLER'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">HAS_CALLER_ROLE</span><span class="p">;</span>
+</code></pre></div>
+<p>The row should show your assigned role, installation warehouse, database, schema <code>API</code> and <code>TRUE</code>. The caller inherits <code>USAGE</code> on the warehouse, database, schema and both public procedures. The procedure owner holds <code>USAGE</code> on the WIF secret and the external access integration. Only the owner holds a direct grant on the private <code>ADF_REQUEST</code> procedure. <a href="https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session">Snowflake role hierarchy check</a> · <a href="https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights">Owner-rights procedures</a></p>
+<h2 id="how-a-call-reaches-data-factory">How a call reaches Data Factory<a class="headerlink" href="#how-a-call-reaches-data-factory" title="Permanent link">&para;</a></h2>
+<p><a href="../../assets/procedure-calls.png"><img alt="TRIGGER_PIPELINE takes a pipeline name and parameter object. GET_PIPELINE_RUN takes an existing run ID. Each public procedure passes a Snowflake assertion and the inputs to ADF_REQUEST. The worker exchanges the assertion with Entra, sends a POST or GET to Azure Resource Manager and returns a run ID or five status fields to the SQL caller." src="../../assets/procedure-calls.png" /></a></p>
+<p>Both procedures take the subscription ID, resource group and factory name. Follow the left path to start a run or the right path to read one. Select the diagram to open it at full resolution. <a href="../../assets/procedure-calls.png">Download the PNG</a> · <a href="../../tutorials/snowflake-wif/">Trace the federation exchange</a></p>
 
 
 

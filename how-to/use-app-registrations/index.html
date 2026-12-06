@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -428,6 +428,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1017,6 +1044,7 @@
 
 <h1 id="use-entra-app-registrations-for-federation">Use Entra app registrations for federation<a class="headerlink" href="#use-entra-app-registrations-for-federation" title="Permanent link">&para;</a></h1>
 <p>Snow ADF can deploy and call Data Factory with two single-tenant <strong>app registrations</strong>. Use this route when your directory team owns application credentials. The standard <code>setup.py</code> workflow provisions two <strong>user-assigned managed identities</strong> and verifies their Azure resource IDs. For app registrations, the directory, Azure and DevOps administrators configure the bindings below. The Snowflake procedures and release commands are shared by both routes. <a href="../administrator-bootstrap/">Managed identity setup</a> · <a href="../../explanation/federation/#could-an-app-registration-call-data-factory">How the Power BI example compares</a></p>
+<p>Start with a reviewed private checkout on <code>main</code>, an existing factory, a Snowflake warehouse and administrators for Entra, Azure RBAC, Azure DevOps and Snowflake. The steps below finish with a deploy job and a status lookup. <a href="../enroll-pipelines/#put-the-product-on-private-main">Import the release</a></p>
 <p>The application owner or an authorized Entra administrator manages the federated credentials. An Azure RBAC administrator grants the two service principals access at their resource scopes. Creating the custom factory role also requires permission to write role definitions at its assignable scope.</p>
 <h2 id="identify-the-two-principals">Identify the two principals<a class="headerlink" href="#identify-the-two-principals" title="Permanent link">&para;</a></h2>
 <p>In <strong>Microsoft Entra ID → App registrations</strong>, register a release app and a separate runtime app in the factory’s tenant. Use federated credentials for both. The client credentials flow requires no redirect URI, password or certificate. For each app, record the <strong>Application (client) ID</strong> from its Overview and the <strong>Object ID</strong> of its service principal from <strong>Enterprise applications</strong>. The app registration also has its own object ID, which identifies the application object when managing credentials through Microsoft Graph. <a href="https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app">Microsoft’s app registration guide</a> · <a href="https://learn.microsoft.com/en-us/entra/identity-platform/app-objects-and-service-principals">Application objects and service principals</a></p>
@@ -1054,54 +1082,67 @@
 <h2 id="choose-where-the-pipelines-will-run">Choose where the pipelines will run<a class="headerlink" href="#choose-where-the-pipelines-will-run" title="Permanent link">&para;</a></h2>
 <p>One installation uses <strong>one Azure DevOps service connection</strong>. Deploy and smoke share it to sign in to Snowflake as the release principal. When either public procedure calls Data Factory, Snowflake uses the runtime app credential. It needs no Azure DevOps service connection.</p>
 <ul>
-<li><strong>New private project.</strong> Use the shipped names <code>sc-snow-adf-deploy</code> and <code>snow-adf</code> for the connection and Library group. Enroll the two product YAML definitions with <code>register.py --definitions-only</code>. <a href="../enroll-pipelines/#select-and-inspect-a-dedicated-folder">Folder enrollment</a></li>
+<li><strong>New private project.</strong> Use the shipped names <code>sc-snow-adf-deploy</code> and <code>snow-adf</code> for the connection and Library group. For an empty folder, enroll the two product YAML definitions with <code>register.py --definitions-only</code>. If they already exist, use <code>--verify-existing</code> with <code>--definitions-only</code> and record their IDs. <a href="../enroll-pipelines/#select-and-inspect-a-dedicated-folder">Folder enrollment</a></li>
 <li><strong>Alongside a managed-identity installation in the same project.</strong> Create a second, distinctly named ARM service connection, a separate Library group, separate pipeline definitions and a separate Snowflake database. In the alternative installation’s private repository, set <code>inputs.azureSubscription</code> in <code>.ado/templates/release-job.yml</code> to the new connection name and <code>group</code> in <code>.ado/variables/runtime.yml</code> to the new Library group. Point the new definitions at this repository’s deploy and smoke YAML on private <code>main</code>. Give only those definitions access to the new resources.</li>
 </ul>
 <h2 id="configure-deployment-access">Configure deployment access<a class="headerlink" href="#configure-deployment-access" title="Permanent link">&para;</a></h2>
 <ol>
-<li>In a private Azure DevOps project, create an <strong>Azure Resource Manager</strong> service connection using <strong>App registration or Managed identity (manual) → Workload identity federation</strong>. Enter the <strong>release app’s client ID</strong>, directory ID and subscription. Keep the connection open while you copy its generated issuer and subject. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops">Azure DevOps manual connection setup</a></li>
+<li>In a private Azure DevOps project, create an <strong>Azure Resource Manager</strong> service connection using <strong>App registration or Managed identity (manual) → Workload identity federation</strong>. Enter the <strong>release app’s client ID</strong>, directory ID and subscription. Leave <strong>Grant access permission to all pipelines</strong> unchecked and select <strong>Keep as draft</strong>. Open the draft and copy its generated issuer and full subject. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops">Azure DevOps manual connection setup</a></li>
 <li>Open the <strong>release app registration → Certificates &amp; secrets → Federated credentials → Add credential → Other issuer</strong>. Enter those two values exactly, choose an explicit subject, and set the audience from the table. Give the release service principal enough visibility for the Azure CLI task to select the subscription. The test used <strong>Reader on one resource</strong> within the subscription. Once the credential and Reader assignment have propagated, return to Azure DevOps and select <strong>Verify and save</strong>. Snowflake grants the DCM deployment privileges. <a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust">Configure an external issuer</a></li>
-<li>In the target Entra tenant, verify the enterprise application for Snowflake’s published resource. In Snowflake, bind the dedicated service user to <code>TYPE = AZURE</code>, issuer <code>https://login.microsoftonline.com/&lt;tenant-id&gt;/v2.0</code>, and the <strong>release service principal’s object ID</strong>. Snowflake’s Azure WIF guide illustrates this binding with a managed identity. The app-registration result below was tested with the pinned Python connector. <a href="../identity-access/#check-the-enterprise-application-and-identity-names">Tenant enterprise application check</a> · <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation">Snowflake Azure WIF</a></li>
+<li>In the target Entra tenant, verify the enterprise application for Snowflake’s published resource. The Snowflake bootstrap command below binds the dedicated service user to <code>TYPE = AZURE</code>, issuer <code>https://login.microsoftonline.com/&lt;tenant-id&gt;/v2.0</code>, and the <strong>release service principal’s object ID</strong>. Snowflake’s Azure WIF guide illustrates this binding with a managed identity. The app-registration result below was tested with the pinned Python connector. <a href="../identity-access/#check-the-enterprise-application-and-identity-names">Tenant enterprise application check</a> · <a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation">Snowflake Azure WIF</a></li>
 </ol>
-<p>In <strong>Project settings → Service connections</strong>, the app-backed connection links to <strong>Manage App registration</strong>. Copy its issuer and entire subject from the live connection. The screenshot shortens these values for publication.</p>
+<p>In <strong>Project settings → Service connections</strong>, the app-backed connection links to <strong>Manage App registration</strong>. Copy its issuer and entire subject from the live connection. Select a screenshot on this page to enlarge it. Installation-specific values are masked.</p>
 <p><a href="../../assets/devops-connection-app.png"><img alt="Azure DevOps ARM service connection showing Manage App registration and its masked federation settings." loading="lazy" src="../../assets/devops-connection-app.png" /></a></p>
 <p>In Entra, check the release app’s <strong>Explicit subject identifier</strong> and token-exchange audience against that connection.</p>
 <p><a href="../../assets/entra-app-release.png"><img alt="Release app registration showing the Microsoft issuer, the masked DevOps subject and the Azure AD token exchange audience." loading="lazy" src="../../assets/entra-app-release.png" /></a></p>
-<p>The Snowflake administrator can use the 0.2.0 bootstrap module from the release checkout with Python 3.11 or later and Snowflake CLI on the path. Select an existing warehouse, a dedicated target database name and a named local connection with <code>ACCOUNTADMIN</code>. Export <code>SNOWFLAKE_ACCOUNT</code>, <code>SNOWFLAKE_DATABASE</code>, <code>SNOWFLAKE_WAREHOUSE</code>, <code>SNOW_ADF_ADMIN_CONNECTION</code>, <code>ENTRA_TENANT_ID</code> and <code>RELEASE_SP_OBJECT_ID</code> in your shell.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">BOOTSTRAP_MODE</span><span class="o">=</span>plan<span class="w"> </span>python3<span class="w"> </span>-c<span class="w"> </span><span class="s1">'</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="s1">import os</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="s1">from scripts import snowflake_admin, snowflake_deploy</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="s1">config = snowflake_deploy.configuration()</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="s1">config["connection"] = os.environ["SNOW_ADF_ADMIN_CONNECTION"]</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="s1">snowflake_admin.run(</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="s1">    config,</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="s1">    os.environ["ENTRA_TENANT_ID"],</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="s1">    os.environ["RELEASE_SP_OBJECT_ID"],</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="s1">    mode=os.environ["BOOTSTRAP_MODE"],</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="s1">)</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="s1">'</span>
+<p>The Snowflake administrator can run the bootstrap module from the root of the reviewed release checkout with Python 3.11 or later and Snowflake CLI on the path. Select an existing warehouse, a dedicated target database name and a named local connection with <code>ACCOUNTADMIN</code>. Set these variables in the Snowflake administrator’s shell. Use the release <strong>enterprise application</strong> object ID for <code>RELEASE_SP_OBJECT_ID</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">SNOWFLAKE_ACCOUNT</span><span class="o">=</span><span class="s1">'&lt;organization&gt;-&lt;account&gt;'</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">SNOWFLAKE_DATABASE</span><span class="o">=</span><span class="s1">'&lt;installation database&gt;'</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nb">export</span><span class="w"> </span><span class="nv">SNOWFLAKE_WAREHOUSE</span><span class="o">=</span><span class="s1">'&lt;existing warehouse&gt;'</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">export</span><span class="w"> </span><span class="nv">SNOW_ADF_ADMIN_CONNECTION</span><span class="o">=</span><span class="s1">'&lt;named admin connection&gt;'</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ENTRA_TENANT_ID</span><span class="o">=</span><span class="s1">'&lt;factory tenant UUID&gt;'</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nb">export</span><span class="w"> </span><span class="nv">RELEASE_SP_OBJECT_ID</span><span class="o">=</span><span class="s1">'&lt;release enterprise application object ID&gt;'</span>
 </code></pre></div>
-<p>Review the proposed SQL, then repeat with <code>BOOTSTRAP_MODE=apply</code> to approve individual changes. Repeat with <code>verify</code> to check the service user, roles, project, secret and egress. This module targets the database named in your environment. Use a distinct database when testing alongside an existing installation. <a href="https://github.com/MiguelElGallo/snow-adf/blob/0.2.0/scripts/snowflake_admin.py">Snowflake bootstrap source for 0.2.0</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">BOOTSTRAP_MODE</span><span class="o">=</span>plan<span class="w"> </span>python3<span class="w"> </span>-c<span class="w"> </span><span class="s1">'</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="s1">import os</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="s1">from scripts import snowflake_admin, snowflake_deploy</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="s1">config = snowflake_deploy.configuration()</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="s1">config["connection"] = os.environ["SNOW_ADF_ADMIN_CONNECTION"]</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="s1">snowflake_admin.run(</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="s1">    config,</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="s1">    os.environ["ENTRA_TENANT_ID"],</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="s1">    os.environ["RELEASE_SP_OBJECT_ID"],</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="s1">    mode=os.environ["BOOTSTRAP_MODE"],</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="s1">)</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="s1">'</span>
+</code></pre></div>
+<p>Review the proposed SQL, then repeat with <code>BOOTSTRAP_MODE=apply</code> to approve individual changes. Repeat with <code>verify</code> to check the service user, roles, project, secret and egress. This module targets the database named in your environment. Use a distinct database when testing alongside an existing installation. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/scripts/snowflake_admin.py">Snowflake bootstrap source</a></p>
 <h2 id="configure-the-app-that-calls-data-factory">Configure the app that calls Data Factory<a class="headerlink" href="#configure-the-app-that-calls-data-factory" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Run <code>DESC SECRET &lt;DATABASE&gt;.API.ADF_IDENTITY</code> as the Snowflake administrator. On the <strong>runtime app registration</strong>, add an <strong>Other issuer</strong> credential using the returned <code>workload_identity_federation_issuer</code> and <code>workload_identity_federation_subject</code>. Use an explicit subject and the audience in the table.</li>
 <li>
-<p>Assign the <a href="https://github.com/MiguelElGallo/snow-adf/blob/0.2.0/infra/runtime-role.json">two-action pipeline-runner role</a> to the <strong>runtime service principal’s object ID</strong> at the <strong>factory resource</strong>. Create or verify the custom role definition at the resource group, then use its role ID and the factory’s full ARM resource ID for the assignment. <a href="../identity-access/#verify-the-two-azure-assignments">Role and assignment checks</a></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>create<span class="w"> </span>--assignee-object-id<span class="w"> </span><span class="s2">"</span><span class="nv">$RUNTIME_SP_OBJECT_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--assignee-principal-type<span class="w"> </span>ServicePrincipal<span class="w"> </span>--role<span class="w"> </span><span class="s2">"</span><span class="nv">$ROLE_ID</span><span class="s2">"</span><span class="w"> </span>--scope<span class="w"> </span><span class="s2">"</span><span class="nv">$FACTORY_ID</span><span class="s2">"</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>list<span class="w"> </span>--assignee-object-id<span class="w"> </span><span class="s2">"</span><span class="nv">$RUNTIME_SP_OBJECT_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--scope<span class="w"> </span><span class="s2">"</span><span class="nv">$FACTORY_ID</span><span class="s2">"</span><span class="w"> </span>--query<span class="w"> </span><span class="s1">'[].{role:roleDefinitionId,scope:scope}'</span><span class="w"> </span>-o<span class="w"> </span>table
+<p>Assign the <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/infra/runtime-role.json">two-action pipeline-runner role</a> to the <strong>runtime service principal’s object ID</strong> at the <strong>factory resource</strong>. The Azure RBAC administrator can create or verify the definition using just the factory coordinates, then supply the role UUID and factory ARM resource ID. <a href="../identity-access/#create-or-verify-the-factory-runner-role">Create or verify the factory runner role</a></p>
+<p>In an Azure CLI session for the target subscription, set the three values below. Check the existing assignments first. Create the assignment only if it is missing, then repeat the list command and match the role and full factory scope.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">RUNTIME_SP_OBJECT_ID</span><span class="o">=</span><span class="s1">'&lt;runtime enterprise application object ID&gt;'</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nv">ROLE_ID</span><span class="o">=</span><span class="s1">'&lt;custom pipeline-runner role UUID&gt;'</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nv">FACTORY_ID</span><span class="o">=</span><span class="s1">'&lt;factory ARM resource ID&gt;'</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>list<span class="w"> </span>--assignee-object-id<span class="w"> </span><span class="s2">"</span><span class="nv">$RUNTIME_SP_OBJECT_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--scope<span class="w"> </span><span class="s2">"</span><span class="nv">$FACTORY_ID</span><span class="s2">"</span><span class="w"> </span>--query<span class="w"> </span><span class="s1">'[].{role:roleDefinitionId,scope:scope}'</span><span class="w"> </span>-o<span class="w"> </span>table
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>create<span class="w"> </span>--assignee-object-id<span class="w"> </span><span class="s2">"</span><span class="nv">$RUNTIME_SP_OBJECT_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>--assignee-principal-type<span class="w"> </span>ServicePrincipal<span class="w"> </span>--role<span class="w"> </span><span class="s2">"</span><span class="nv">$ROLE_ID</span><span class="s2">"</span><span class="w"> </span>--scope<span class="w"> </span><span class="s2">"</span><span class="nv">$FACTORY_ID</span><span class="s2">"</span>
 </code></pre></div>
 </li>
 <li>
 <p>In the private Library group you selected for this installation, set <code>ADF_SUBSCRIPTION_ID</code>, <code>ADF_RESOURCE_GROUP</code>, <code>ADF_FACTORY_NAME</code>, <code>SNOWFLAKE_ACCOUNT</code>, <code>SNOWFLAKE_DATABASE</code> and <code>SNOWFLAKE_WAREHOUSE</code>. Set <code>RUNTIME_CLIENT_ID</code> to the <strong>runtime app’s client ID</strong>. Restrict access to the group and connection to the deploy and smoke definitions, review access by users and classic pipelines, and enable the server-side branch control on the connection for private <code>main</code>. <a href="../enroll-pipelines/#select-and-inspect-a-dedicated-folder">Folder enrollment</a> · <a href="../../reference/settings/">Target settings</a> · <a href="../identity-access/#bind-and-verify-each-federated-credential">Access checks</a></p>
 </li>
-<li>Queue <code>verify</code> and <code>plan</code>, review the DCM changes for your database, then queue <code>deploy</code>. Start an authorized pipeline through <code>TRIGGER_PIPELINE</code> and pass its returned UUID to <code>GET_PIPELINE_RUN</code>. For a read-only check, supply a known UUID to <code>snow-adf-smoke</code>. <a href="../../tutorials/deploy-and-run/">Deploy and call the procedures</a></li>
+<li>With the connection, Library group and both credentials in place, continue at <strong>Deploy the procedures</strong> in the deployment tutorial. Follow its single sequence for <code>verify</code>, <code>plan</code>, <code>deploy</code> and the first SQL call. If you already have a run ID, its status-only path lets you verify the installation without starting a new run. <a href="../../tutorials/deploy-and-run/#deploy-the-procedures">Deploy the procedures</a></li>
 </ol>
 <p>The runtime app’s <strong>Issuer</strong> comes from Snowflake. Compare the full subject from the secret to the credential’s <strong>Value</strong> field. Its audience is the same one used by the release app.</p>
 <p><a href="../../assets/entra-app-runtime.png"><img alt="Runtime app registration showing the Snowflake issuer, its masked identity subject and the Azure AD token exchange audience." loading="lazy" src="../../assets/entra-app-runtime.png" /></a></p>
 <h2 id="what-was-verified-for-020">What was verified for 0.2.0<a class="headerlink" href="#what-was-verified-for-020" title="Permanent link">&para;</a></h2>
+<p>Release 0.3.0 updates the documentation. The results below come from the 0.2.0 deployment test.</p>
 <p>A Microsoft-hosted Azure Pipelines job used the release app, Snowflake CLI 3.35.0 and Snowflake Python Connector 4.8.1 to deploy into the <code>API</code> schema of a separate Snowflake test database. Query and login history confirmed the dedicated service user used workload identity authentication. Deployments ran with the installation’s owner role. The smoke checks used its caller role.</p>
 <table>
 <thead>

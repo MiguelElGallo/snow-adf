@@ -17,7 +17,7 @@
       
       
       
-        <link rel="prev" href="../../tutorials/snowflake-wif/">
+        <link rel="prev" href="../call-a-pipeline/">
       
       
         <link rel="next" href="../identity-access/">
@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -433,6 +433,33 @@
                   
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
     
   
   
@@ -499,6 +526,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Agree on a target
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-your-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Find your step
       </span>
     </span>
   </a>
@@ -952,6 +990,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#find-your-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Find your step
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#establish-the-azure-identities" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1016,21 +1065,23 @@
 
 
 <h1 id="bootstrap-federation-outside-azure-devops">Bootstrap federation outside Azure DevOps<a class="headerlink" href="#bootstrap-federation-outside-azure-devops" title="Permanent link">&para;</a></h1>
-<p>Run this once to let Azure Pipelines deploy the Snowflake procedures and let those procedures call your existing Data Factory. Each administrator uses their own workstation and login. One person can perform several roles. After bootstrap, the deploy and smoke pipelines run on Microsoft-hosted Ubuntu. <a href="../../tutorials/deploy-and-run/">Deploy and call the procedures</a></p>
+<p>Use this guide for an installation with two user-assigned managed identities. Each administrator runs their step on their own workstation and sends a small JSON file, called a <em>handoff</em>, to the next administrator. One person can cover several roles. Once the final check passes, Azure DevOps can deploy the procedures. For directory-owned applications, follow the separate app registration guide. <a href="../use-app-registrations/">Use Entra app registrations</a></p>
 <h2 id="agree-on-a-target">Agree on a target<a class="headerlink" href="#agree-on-a-target" title="Permanent link">&para;</a></h2>
 <p>Put the reviewed product source on the default <code>main</code> branch of a private Azure Repos repository. Record the full 40-character commit from that repository. Use a shell with Python 3.11 or later and <code>uv</code> for the installer. The Azure and DevOps administrators need Azure CLI, and the Snowflake administrator needs Snowflake CLI with a named connection. <a href="../enroll-pipelines/#put-the-product-on-private-main">Prepare the private repository</a> · <a href="../identity-access/">Identity permissions</a></p>
-<p>Run the configuration wizard from the repository root.</p>
+<p>One administrator runs the configuration wizard from the private repository root. If another administrator has already sent you the settings file, use that file and go to your row in the handoff table.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>configure
 </code></pre></div>
 <p>The wizard asks for the existing factory, Snowflake account and warehouse, two managed identity names, DevOps folder and private source commit. It shows where it will save the settings. Share the same private <code>installation.yml</code> with each administrator through an authenticated internal channel. The default location is <code>~/.config/snow-adf/installation.yml</code>. <a href="../../reference/settings/">Installation settings and model</a></p>
 <p>Each command defaults to <code>--mode plan</code>. This contacts the relevant service, shows the checks and previews changes. In <code>--mode apply</code>, read the native command or SQL and approve each change you intend. Use <code>--mode verify</code> for resources already in place. A completed step records its verified identifiers locally.</p>
 <p>The command prints the private handoff directory. Transfer the named JSON files into that directory on the recipient’s machine. For a known destination, add <code>--handoffs "$HOME/.config/snow-adf/change-01"</code> to each command for this installation. Use a separate directory for each target and private source revision. Verify who supplied each file before approving the issuer, subject or principal it contains.</p>
+<h2 id="find-your-step">Find your step<a class="headerlink" href="#find-your-step" title="Permanent link">&para;</a></h2>
+<p>All administrators need the same settings file. The two Azure identity owners can finish their bindings independently once their inputs arrive. Send each completed record to the DevOps administrator for the final check as well as to the next person who needs it.</p>
 <table>
 <thead>
 <tr>
 <th>Step</th>
 <th>Administrator</th>
-<th>Private handoffs to receive</th>
+<th>Inputs in addition to the settings file</th>
 <th>Output</th>
 </tr>
 </thead>
@@ -1038,13 +1089,13 @@
 <tr>
 <td><code>resources</code></td>
 <td>Azure resources and RBAC</td>
-<td>Settings</td>
+<td>None</td>
 <td><code>resources.json</code></td>
 </tr>
 <tr>
 <td><code>entra</code></td>
 <td>Entra directory</td>
-<td>Settings</td>
+<td>None</td>
 <td><code>entra.json</code></td>
 </tr>
 <tr>
@@ -1084,18 +1135,19 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>resources
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>resources<span class="w"> </span>--mode<span class="w"> </span>apply
 </code></pre></div>
-<p>CI receives Reader on its own user-assigned managed identity. Runtime receives a custom role with two operations on the selected factory. Share the resource, client and principal IDs with the Snowflake, DevOps and identity administrators. If identity management and RBAC belong to separate people, route the displayed native commands to the appropriate owners, then run <code>resources --mode verify</code>. <a href="../identity-access/">Azure role and assignment commands</a></p>
+<p>CI receives Reader on its own user-assigned managed identity. Runtime receives a custom role with two operations on the selected factory. Send the resulting <code>resources.json</code> to the Snowflake, DevOps and identity administrators. If identity management and RBAC belong to separate people, route the displayed native commands to the appropriate owners, then run <code>resources --mode verify</code>. <a href="../identity-access/">Azure role and assignment commands</a></p>
 <p>The directory administrator can work independently. This step looks up Snowflake’s published enterprise application by its application ID. It creates a tenant service principal only if one is missing and the administrator approves.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>entra
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>entra<span class="w"> </span>--mode<span class="w"> </span>apply
 </code></pre></div>
+<p>Send the verified <code>entra.json</code> to the DevOps administrator.</p>
 <h2 id="prepare-the-two-issuing-services">Prepare the two issuing services<a class="headerlink" href="#prepare-the-two-issuing-services" title="Permanent link">&para;</a></h2>
-<p><strong>Azure DevOps administrator.</strong> Choose the GUI folder in the private settings. Confirm it is empty for a new installation. The script lists both definitions, their YAML paths and the source before registration. It suppresses their first runs. It also prepares the manual ARM service connection and reads its issuer and subject.</p>
+<p><strong>Azure DevOps administrator.</strong> Choose the GUI folder in the private settings. Confirm it is empty for a new installation. The script lists both definitions, their YAML paths and the source before registration. It registers missing definitions without starting them. It also prepares the manual ARM service connection and reads its issuer and subject.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>prepare
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>prepare<span class="w"> </span>--mode<span class="w"> </span>apply
 </code></pre></div>
 <p>Before sending <code>prepare.json</code>, inspect the service connection’s <strong>Security</strong> and <strong>Pipeline permissions</strong>. Review the people and groups with <strong>User</strong> or <strong>Administrator</strong> access and any classic pipelines that can use it. A new endpoint has open access off and zero authorized YAML definitions. For an installation with the earlier agent-based bootstrap, complete the migration first. <a href="../enroll-pipelines/">Folder registration and migration</a></p>
-<p><strong>Snowflake administrator.</strong> Choose a local connection to the target account with <code>ACCOUNTADMIN</code> active. This step creates or verifies the database, schema, deployment user, grants, DCM project, stable WIF secret and network access. The deployment user is bound to the Azure CI identity’s <strong>principal ID</strong>. Send the verified secret issuer and subject to the runtime identity administrator.</p>
+<p><strong>Snowflake administrator.</strong> Choose a local connection to the target account with <code>ACCOUNTADMIN</code> active. This step creates or verifies the database, schema, deployment user, grants, DCM project, stable WIF secret and network access. The deployment user is bound to the Azure CI identity’s <strong>principal ID</strong>. Send <code>snowflake.json</code> with the verified secret issuer and subject to the runtime identity administrator. DevOps needs the version with egress verified.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>snowflake<span class="w"> </span>--connection<span class="w"> </span>my_admin
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>snowflake<span class="w"> </span>--connection<span class="w"> </span>my_admin<span class="w"> </span>--mode<span class="w"> </span>apply
 </code></pre></div>
@@ -1110,7 +1162,7 @@
 </code></pre></div>
 <p>Both federated credentials trust the assertion audience <code>api://AzureADTokenExchange</code>. During a procedure call, the worker asks Entra for an access token scoped to <code>https://management.azure.com/.default</code>. <a href="../../explanation/federation/">How the two identities work</a></p>
 <h2 id="authorize-deployment">Authorize deployment<a class="headerlink" href="#authorize-deployment" title="Permanent link">&para;</a></h2>
-<p>The DevOps administrator gathers all six handoffs, verifies the private Library settings and authorizes only the two registered pipeline IDs on the service connection. The server-side Branch control must be enabled for <code>refs/heads/main</code>.</p>
+<p>The DevOps administrator gathers all six handoffs, verifies the private Library settings and authorizes only the two registered pipeline IDs on the service connection. On the service connection, <strong>Approvals and checks → Branch control</strong> must allow <code>refs/heads/main</code> and be enabled.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>finalize
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>finalize<span class="w"> </span>--mode<span class="w"> </span>apply
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>finalize<span class="w"> </span>--mode<span class="w"> </span>verify
@@ -1119,7 +1171,7 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>finalize<span class="w"> </span>--mode<span class="w"> </span>apply<span class="w"> </span>--confirmed-check-id<span class="w"> </span><span class="s2">"</span><span class="nv">$CHECK_ID</span><span class="s2">"</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>finalize<span class="w"> </span>--mode<span class="w"> </span>verify<span class="w"> </span>--confirmed-check-id<span class="w"> </span><span class="s2">"</span><span class="nv">$CHECK_ID</span><span class="s2">"</span>
 </code></pre></div>
-<p>Keep write access to private <code>main</code>, the YAML definitions, the Library group and the service connection with the people authorized to change a release. Queue the hosted <code>verify</code> and <code>plan</code> actions, review the plan, then deploy and make your first SQL call. <a href="../../tutorials/deploy-and-run/#deploy-the-procedures">Deploy the procedures</a></p>
+<p>Keep write access to private <code>main</code>, the YAML definitions, the Library group and the service connection with the people authorized to change a release. After <code>finalize --mode verify</code> succeeds, open your chosen folder in <strong>Pipelines → All</strong>. You should see both <code>snow-adf-deploy</code> and <code>snow-adf-smoke</code>. The deployment tutorial starts with the hosted <code>verify</code> and <code>plan</code> runs. <a href="../../tutorials/deploy-and-run/#deploy-the-procedures">Deploy the procedures</a></p>
 
 
 
@@ -1157,7 +1209,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../../tutorials/snowflake-wif/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Trace Snowflake federation">
+          <a href="../call-a-pipeline/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Start or check a pipeline from SQL">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -1167,7 +1219,7 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Trace Snowflake federation
+                Start or check a pipeline from SQL
               </div>
             </div>
           </a>

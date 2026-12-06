@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -426,6 +426,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1095,8 +1122,35 @@
 
 <h1 id="installation-settings">Installation settings<a class="headerlink" href="#installation-settings" title="Permanent link">&para;</a></h1>
 <p>Each administrator receives the same private installation file. Its <code>variables</code> mapping describes the Azure and Snowflake installation. Its <code>bootstrap</code> mapping identifies the tenant, private source commit and Azure DevOps destination approved for this setup. The two release pipelines read the project’s Library group. <a href="../../how-to/administrator-bootstrap/">Bootstrap with your administrators</a></p>
+<table>
+<thead>
+<tr>
+<th>To look up…</th>
+<th>Go to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The Azure factory, Snowflake names or managed identities</td>
+<td><a href="#installation-variables">Installation variables</a></td>
+</tr>
+<tr>
+<td>The private repository, folder or approved commit</td>
+<td><a href="#workstation-coordinates">Workstation coordinates</a></td>
+</tr>
+<tr>
+<td>Who receives a value and which settings reach a job</td>
+<td><a href="#where-values-go">Where values go</a> and <a href="#administrator-handoffs">administrator handoffs</a></td>
+</tr>
+<tr>
+<td>A setup option or pipeline input</td>
+<td><a href="#command-options">Command options</a> and <a href="#pipeline-parameters">pipeline parameters</a></td>
+</tr>
+</tbody>
+</table>
 <h2 id="installation-file">Installation file<a class="headerlink" href="#installation-file" title="Permanent link">&para;</a></h2>
-<p>The public model is <code>.ado/variables/installation.example.yml</code>. Run <code>uv run scripts/setup.py configure</code> to collect and save your choices. The default private file is <code>~/.config/snow-adf/installation.yml</code>. Use the same <code>--settings PATH</code> on subsequent commands when you choose a different location. If only a legacy <code>~/.config/snow-adf/settings.json</code> exists, the installer selects it. Run <code>configure</code> to add the new <code>bootstrap</code> mapping to older settings.</p>
+<p>The managed-identity installer reads the file shown below. The public model lives in <code>.ado/variables/installation.example.yml</code>. App-backed installations set their Library group values manually. <a href="../../how-to/use-app-registrations/#configure-the-app-that-calls-data-factory">App-backed Library settings</a></p>
+<p>Run <code>uv run scripts/setup.py configure</code> to collect and save your choices. The default private file is <code>~/.config/snow-adf/installation.yml</code>. Use the same <code>--settings PATH</code> on subsequent commands when you choose a different location. If only a legacy <code>~/.config/snow-adf/settings.json</code> exists, the installer selects it. Run <code>configure</code> to add the new <code>bootstrap</code> mapping to older settings.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">variables</span><span class="p">:</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">ADF_SUBSCRIPTION_ID</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;subscription</span><span class="nv"> </span><span class="s">UUID&gt;"</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">ADF_RESOURCE_GROUP</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;existing</span><span class="nv"> </span><span class="s">resource</span><span class="nv"> </span><span class="s">group&gt;"</span>
@@ -1349,6 +1403,7 @@
 </tr>
 </tbody>
 </table>
+<p>For a status-only smoke run, set <code>pipelineName</code> to the exact pipeline name recorded by ADF, set <code>runId</code> to that run’s UUID, and keep <code>parametersJson</code> at <code>none</code>. For a new run, set <code>parametersJson</code> to a JSON object and leave <code>runId</code> at <code>none</code>. The string <code>none</code> marks the unused field. The object <code>{}</code> asks the job to start a pipeline with an empty parameter object.</p>
 <p>Smoke inputs are ordinary Azure DevOps queue-time parameters. Supply non-secret values suitable for pipeline history and ADF monitoring. Obtain credentials for the target workload through its normal secret mechanism. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runtime-parameters?view=azure-devops">Azure Pipelines runtime parameters</a></p>
 <h2 id="usage-costs">Usage costs<a class="headerlink" href="#usage-costs" title="Permanent link">&para;</a></h2>
 <p>A SQL call can use Snowflake warehouse time. Starting or monitoring an ADF pipeline can incur orchestration, activity or monitoring charges, including work done before a failure. Azure DevOps jobs consume hosted capacity or self-hosted agent resources under the organization’s plan. A status-only lookup reuses an existing ADF run. <a href="https://azure.microsoft.com/en-us/pricing/details/data-factory/data-pipeline/">ADF pricing</a> · <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-compute">Snowflake compute costs</a> · <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/licensing/concurrent-jobs?view=azure-devops">Azure Pipelines capacity</a></p>

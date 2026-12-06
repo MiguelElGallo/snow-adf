@@ -326,7 +326,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -424,6 +424,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1014,7 +1041,8 @@
 
 
 <h1 id="how-federation-connects-snowflake-and-data-factory">How federation connects Snowflake and Data Factory<a class="headerlink" href="#how-federation-connects-snowflake-and-data-factory" title="Permanent link">&para;</a></h1>
-<p>When Azure DevOps deploys the Python procedures, it signs in <strong>to Snowflake</strong>. When an application calls one of those procedures, Snowflake authenticates <strong>to Azure</strong>. In a standard installation, each direction has its own user-assigned managed identity. The release identity can publish the code. The runtime identity can start pipelines and read runs in the designated factory.</p>
+<p>When Azure DevOps deploys the Python procedures, it signs in <strong>to Snowflake</strong>. When an application calls one of those procedures, Snowflake authenticates <strong>to Azure</strong>. In a standard installation, each direction has its own user-assigned managed identity. The release identity can deploy code to Snowflake. The runtime identity can start pipelines and read runs on the factory where it has an Azure role assignment. Keeping these permissions on separate identities lets each administrator check who may change the procedures and what the procedures may do when called.</p>
+<p>Select the diagram to enlarge it. The deployment path ends in Snowflake. The runtime path begins there and ends at the factory.</p>
 <p><a href="../../assets/federated-adf.png"><img alt="The release job exchanges its assertion for access to Snowflake. The runtime worker exchanges a Snowflake assertion for access to Azure Resource Manager." src="../../assets/federated-adf.png" /></a></p>
 <h2 id="how-azure-devops-signs-in-to-snowflake">How Azure DevOps signs in to Snowflake<a class="headerlink" href="#how-azure-devops-signs-in-to-snowflake" title="Permanent link">&para;</a></h2>
 <p>The administrators establish the trusts from their own environments. The Azure DevOps project then uses two product pipelines, <code>snow-adf-deploy</code> and <code>snow-adf-smoke</code>. Both use the <code>sc-snow-adf-deploy</code> service connection. Its federated identity credential on the CI managed identity trusts the issuer and exact subject reported by that connection. <a href="../../tutorials/deploy-and-run/">Deploy and verify the procedures</a> · <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops">Federated service connections</a></p>
@@ -1060,8 +1088,8 @@
 <p>The network rule limits which hosts the worker can reach. TLS verifies which host actually answered. The procedure pins <code>certifi</code> in <code>PACKAGES</code>. Its shared HTTP helper creates <code>ssl.create_default_context(cafile=certifi.where())</code> and supplies that context to <code>HTTPSConnection</code> for <strong>both</strong> hosts. Python checks the remote certificate chain against those trusted certificate authorities and verifies the requested hostname. An Entra TLS failure occurs before its token endpoint can evaluate the assertion. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/handler.py">Worker code</a> · <a href="https://docs.python.org/3/library/ssl.html#ssl.create_default_context">Python SSL contexts</a> · <a href="../../how-to/troubleshoot/#repair-certificate-verification">Certificate troubleshooting</a></p>
 <h2 id="could-an-app-registration-call-data-factory">Could an app registration call Data Factory?<a class="headerlink" href="#could-an-app-registration-call-data-factory" title="Permanent link">&para;</a></h2>
 <p>Yes. An Entra <strong>app registration</strong> can hold a federated credential that trusts Snowflake. The Power BI walkthrough registers Snowflake’s issuer and subject on an application. Fabric allows its <strong>service principal</strong> to call read-only admin APIs through a security group. The Snowflake procedure requests a token scoped to <code>https://analysis.windows.net/powerbi/api/.default</code>. <a href="https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7">Power BI walkthrough</a> · <a href="https://github.com/MiguelElGallo/Snow_WIF_PBI">Power BI example repository</a></p>
-<p>The standard Snow ADF installer puts the runtime credential on an Azure <strong>user-assigned managed identity</strong>. Azure creates its service principal when the managed identity resource is created. An Azure resource administrator can delegate management of the credential on that one resource through Azure RBAC. With an app registration, the application owner or an authorized Entra administrator manages the credential on the directory application. Both designs let Snowflake authenticate with a short-lived assertion. <a href="../../how-to/identity-access/#bind-and-verify-each-federated-credential">Compare the live managed identity credentials</a> · <a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation">Microsoft Entra federation</a> · <a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust">App credential ownership</a></p>
-<p>We tested app registrations on both Snow ADF paths. The runtime app trusted the Snowflake secret and used its client ID to obtain an ARM token. Azure RBAC authorized the app’s service principal to start and read runs on the factory. For the release path, Azure DevOps used a separate app registration. Snowflake accepted its enterprise service principal’s object ID as the <code>TYPE = AZURE</code> subject. The 0.2.0 installer automates the managed identity route. The app-registration guide gives the manual bindings and the live test results. <a href="../../how-to/use-app-registrations/">Use Entra app registrations</a></p>
+<p>For Data Factory, the requested token scope is <code>https://management.azure.com/.default</code>, and the factory role assignment grants access. The standard Snow ADF installer puts the runtime credential on an Azure <strong>user-assigned managed identity</strong>. Azure creates its service principal when the managed identity resource is created. An Azure resource administrator can delegate management of the credential on that one resource through Azure RBAC. With an app registration, the application owner or an authorized Entra administrator manages the credential on the directory application. Both designs let Snowflake authenticate with a short-lived assertion. <a href="../../how-to/identity-access/#bind-and-verify-each-federated-credential">Compare the live managed identity credentials</a> · <a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation">Microsoft Entra federation</a> · <a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust">App credential ownership</a></p>
+<p>The 0.2.0 deployment test exercised app registrations on both Snow ADF paths. The runtime app trusted the Snowflake secret and used its client ID to obtain an ARM token. Azure RBAC authorized the app’s service principal to start and read runs on the factory. For the release path, Azure DevOps used a separate app registration. Snowflake accepted its enterprise service principal’s object ID as the <code>TYPE = AZURE</code> subject. The installer automates the managed identity route. The app-registration guide gives the manual bindings and the live test results. <a href="../../how-to/use-app-registrations/">Use Entra app registrations</a></p>
 
 
 

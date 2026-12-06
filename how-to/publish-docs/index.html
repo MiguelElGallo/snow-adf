@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -428,6 +428,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1017,12 +1044,13 @@
 
 <h1 id="publish-the-documentation">Publish the documentation<a class="headerlink" href="#publish-the-documentation" title="Permanent link">&para;</a></h1>
 <p>Maintainers can publish the Zensical guides to GitHub Pages from a dedicated Azure DevOps pipeline. Customers installing the stored procedures can go directly to the <a href="../../tutorials/deploy-and-run/">deployment tutorial</a>.</p>
+<p>If <code>snow-adf-docs</code> is already registered, preview the change and go straight to <a href="#queue-and-verify-a-publication">queue and verify a publication</a>. For the first publication, also prepare the agent and register the publisher. Export the diagrams only when their HTML sources change.</p>
 <h2 id="preview-a-change">Preview a change<a class="headerlink" href="#preview-a-change" title="Permanent link">&para;</a></h2>
 <p>From the repository root, build the site and start a local preview.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uvx<span class="w"> </span>--from<span class="w"> </span><span class="nv">zensical</span><span class="o">==</span><span class="m">0</span>.1.5<span class="w"> </span>zensical<span class="w"> </span>build<span class="w"> </span>--clean<span class="w"> </span>--strict
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>uvx<span class="w"> </span>--from<span class="w"> </span><span class="nv">zensical</span><span class="o">==</span><span class="m">0</span>.1.5<span class="w"> </span>zensical<span class="w"> </span>serve
 </code></pre></div>
-<p>Open the address in the terminal. Follow both tutorials from the home page, open the repository link, and view the diagram at a narrow screen width.</p>
+<p>The strict build should finish with <code>No issues found</code>. Open the local address printed by the preview server. From the home page, follow the SQL caller guide and both tutorials. At a narrow screen width, open the navigation menu and select a diagram or portal screenshot to view its labels at full resolution.</p>
 <h2 id="export-the-diagrams">Export the diagrams<a class="headerlink" href="#export-the-diagrams" title="Permanent link">&para;</a></h2>
 <p>The federation overview and the procedure call diagram each have an editable HTML source. The guides display their PNGs. With Diagram Design installed and Playwright available in the active Python environment, run its geometry checker and exporter. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/federated-adf.html">Federation overview source</a> · <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/diagrams/procedure-calls.html">Procedure diagram source</a> · <a href="https://github.com/cathrynlavery/diagram-design">Diagram Design installation</a></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>-m<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium<span class="w"> </span>--only-shell
@@ -1043,6 +1071,7 @@
 </code></pre></div>
 <p>Substitute the public repository slug. Expect visibility <code>PUBLIC</code> and default branch <code>main</code>. For your own fork, update <code>repo_url</code>, <code>repo_name</code>, the matching project <code>site_url</code> in <code>zensical.toml</code>, and the links to the source repository.</p>
 <p>In <strong>Organization settings → Agent pools</strong>, create a self-hosted pool named <code>snow-adf-docs</code> with automatic project provisioning off. In the publishing project's <strong>Project settings → Agent pools</strong>, add this existing pool with open access off. Give the agent a dedicated operating-system account with its GitHub credential. A short-lived Linux container can host this agent. Keep Azure and Snowflake administrator credentials on the respective administrators’ workstations. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/pools-queues?view=azure-devops">Azure DevOps agent pools and project access</a></p>
+<p>In <strong>Organization settings → Agent pools → snow-adf-docs → Agents</strong>, select <strong>New agent</strong>. On the dedicated host, install the agent package for its operating system, configure it for the organization and pool <code>snow-adf-docs</code>, and start the listener under the account you used for <code>gh auth status</code>. Before queuing a publication, refresh <strong>Agents</strong> and confirm the listener is <strong>Online</strong>. <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/linux-agent?view=azure-devops">Register and run a Linux agent</a></p>
 <h2 id="register-the-publisher">Register the publisher<a class="headerlink" href="#register-the-publisher" title="Permanent link">&para;</a></h2>
 <p>Use a separate GUI folder in the private project. With Azure CLI’s <code>azure-devops</code> extension installed, set the organization, project and repository. List the folders, then create the selected folder if it is missing.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">org</span><span class="o">=</span><span class="s1">'https://dev.azure.com/&lt;organization&gt;'</span>
@@ -1067,11 +1096,12 @@
 </code></pre></div>
 <p>Under the project's <code>snow-adf-docs</code> agent pool, open <strong>Pipeline permissions</strong> and authorize only this definition. Under <strong>Approvals and checks</strong>, enable <strong>Branch control</strong> for <code>refs/heads/main</code>. Review the pool's human users, administrators, and project queues. Only trusted publisher maintainers should be able to run jobs with this agent's GitHub access. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/.ado/publish-docs.yml">Publisher pipeline source</a></p>
 <h2 id="queue-and-verify-a-publication">Queue and verify a publication<a class="headerlink" href="#queue-and-verify-a-publication" title="Permanent link">&para;</a></h2>
+<p>For an existing publisher, find the <code>snow-adf-docs</code> definition in <strong>Pipelines → All</strong>. Check that it points to the private repository’s <code>/.ado/publish-docs.yml</code> on <code>main</code>. If you use the CLI below, set <code>org</code> to the organization URL, <code>project</code> to the private project name and <code>DOCS_ID</code> to this definition’s numeric ID.</p>
 <ol>
 <li>Merge the reviewed guides into public <code>main</code>. Sync the same <code>docs/</code> files and <code>zensical.toml</code> to private Azure Repos <code>main</code>. Record the resulting private commit.</li>
 <li>Make the dedicated publisher agent available. In <strong>Pipelines → snow-adf-docs → Run pipeline</strong>, select <code>main</code>. To queue an exact private commit from the CLI, run the command below.</li>
 <li>The job compares both sets of documentation inputs and builds the public sources. On first publication it creates <code>gh-pages</code> and enables Pages. On subsequent runs it checks the site's ownership marker, <code>.snow-adf-site</code>, and pushes a regular commit.</li>
-<li>The job requests each published guide, the stylesheet, diagrams and portal screenshots and compares their bytes with the build. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. <a href="https://miguelelgallo.github.io/snow-adf/">Snow ADF guides</a> · <a href="https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run">Azure Pipelines CLI</a></li>
+<li>The job requests each published guide, the stylesheet, diagrams and portal screenshots and compares their bytes with the build. Look for the published file paths in the job log and a successful result. Open the public site and follow the link back to its repository. Retire a short-lived publisher agent when the job finishes. <a href="https://miguelelgallo.github.io/snow-adf/">Snow ADF guides</a> · <a href="https://learn.microsoft.com/en-us/cli/azure/pipelines?view=azure-cli-latest#az-pipelines-run">Azure Pipelines CLI</a></li>
 </ol>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">PRIVATE_COMMIT</span><span class="o">=</span><span class="s1">'&lt;full commit from private main&gt;'</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>az<span class="w"> </span>pipelines<span class="w"> </span>run<span class="w"> </span>--organization<span class="w"> </span><span class="s2">"</span><span class="nv">$org</span><span class="s2">"</span><span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>

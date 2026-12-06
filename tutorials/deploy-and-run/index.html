@@ -31,7 +31,7 @@
     
     
       
-        <title>Deploy and verify the tool - Snow ADF</title>
+        <title>Deploy and verify the procedures - Snow ADF</title>
       
     
     
@@ -124,7 +124,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Deploy and verify the tool
+              Deploy and verify the procedures
             
           </span>
         </div>
@@ -339,7 +339,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -356,7 +356,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -530,6 +530,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1016,7 +1043,8 @@
 
 
 <h1 id="deploy-and-verify-the-snowflake-procedures">Deploy and verify the Snowflake procedures<a class="headerlink" href="#deploy-and-verify-the-snowflake-procedures" title="Permanent link">&para;</a></h1>
-<p>Deploy two public Python stored procedures to Snowflake, then use them to start and check a pipeline in an existing classic Azure Data Factory (ADF). Azure DevOps deploys the procedures with Snowflake Database Change Management (DCM). Your application calls them using its usual Snowflake login.</p>
+<p>Install Snow ADF with two user-assigned managed identities, deploy the stored procedures from Azure DevOps, then use a SQL worksheet to start a pipeline and check its run ID. By the end, you can match the run in your worksheet to the one in Data Factory Monitor.</p>
+<p>If your directory team supplies app registrations, start with the manual setup guide and return here at <strong>Deploy the procedures</strong>. If the procedures are already installed, you can go directly to the caller guide. <a href="../../how-to/use-app-registrations/">Use Entra app registrations</a> · <a href="../../how-to/call-a-pipeline/">Start or check a pipeline from SQL</a></p>
 <h2 id="gather-the-installation-details">Gather the installation details<a class="headerlink" href="#gather-the-installation-details" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1028,7 +1056,7 @@
 <tbody>
 <tr>
 <td>Azure</td>
-<td>An existing classic Data Factory in Azure public cloud. Gather its subscription ID, resource group, factory name and Microsoft Entra tenant ID. To start a run, choose a published pipeline and ask its owner which parameters it accepts.</td>
+<td>An existing classic Data Factory in Azure public cloud. Gather its subscription ID, resource group, factory name and Microsoft Entra tenant ID. For this exercise, ask the factory owner for a published pipeline you may start and its required parameters. A pipeline with no required parameters works with the example as written.</td>
 </tr>
 <tr>
 <td>Azure DevOps</td>
@@ -1049,7 +1077,7 @@
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>git<span class="w"> </span>ls-remote<span class="w"> </span>origin<span class="w"> </span>refs/heads/main
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>configure
 </code></pre></div>
-<p>Enter the factory and Snowflake settings, distinct names for the release and runtime identities, and the tenant and private Azure DevOps coordinates. Choose a dedicated Pipelines folder. Confirm saving the settings file and share it with the participating administrators through your private transfer channel. <a href="../../reference/settings/">Settings and file locations</a></p>
+<p>Enter the factory, Snowflake account and warehouse. Give the release and runtime identities different names. Enter the tenant, private project, repository, commit and a dedicated Pipelines folder. The wizard shows the settings path before it writes the file. Share that file with the participating administrators through your private transfer channel. <a href="../../reference/settings/">Settings and file locations</a></p>
 <p>Follow the administrator guide together. Each person previews their step, applies missing changes or verifies existing resources, then passes the resulting identifiers to the named recipient. The Azure DevOps administrator finishes with <code>finalize</code>. In <strong>Pipelines → All</strong>, your chosen folder should now contain <code>snow-adf-deploy</code> and <code>snow-adf-smoke</code>. <a href="../../how-to/administrator-bootstrap/">Run the administrator steps</a> · <a href="../../how-to/enroll-pipelines/">Check the enrollment</a></p>
 <h2 id="deploy-the-procedures">Deploy the procedures<a class="headerlink" href="#deploy-the-procedures" title="Permanent link">&para;</a></h2>
 <p>Open <strong>Pipelines → your folder → snow-adf-deploy → Run pipeline</strong>. Select <code>main</code> and leave <code>agentPool</code> at <code>hosted</code> for Microsoft-hosted Ubuntu. Submit these three runs in order. Check that each uses the private commit you reviewed. If <code>main</code> advances, review the plan for the new commit before deploying it.</p>
@@ -1063,11 +1091,11 @@
 <tbody>
 <tr>
 <td><code>verify</code></td>
-<td>The release identity signs in to the expected Snowflake account and verifies ownership of the registered DCM project.</td>
+<td>The release job checks the Snowflake account, service user, active owner role, project marker and project owner.</td>
 </tr>
 <tr>
 <td><code>plan</code></td>
-<td>DCM lists the changes to the procedures and caller grants. On an up-to-date installation it can report no changes.</td>
+<td>Snowflake Database Change Management (DCM) lists changes to the two public procedures, their private worker and the two caller grants. On an up-to-date installation it can report no changes.</td>
 </tr>
 <tr>
 <td><code>deploy</code></td>
@@ -1075,10 +1103,10 @@
 </tr>
 </tbody>
 </table>
-<p>The <strong>Run pipeline</strong> form opens with <code>plan</code> selected. For the first run in the table, select <code>verify</code>.</p>
+<p>Select either run-form screenshot on this page to enlarge it. The <strong>Run pipeline</strong> form opens with <code>plan</code> selected. For the first run in the table, select <code>verify</code>.</p>
 <p><a href="../../assets/devops-deploy-pipeline.png"><img alt="Deploy pipeline form on main with verify, plan and deploy actions and the hosted agent pool." loading="lazy" src="../../assets/devops-deploy-pipeline.png" width="470" /></a></p>
 <h2 id="start-a-pipeline-and-check-its-status">Start a pipeline and check its status<a class="headerlink" href="#start-a-pipeline-and-check-its-status" title="Permanent link">&para;</a></h2>
-<p>A Snowflake role administrator grants the installation's <code>&lt;DATABASE&gt;_CALLER</code> role to your application role, or directly to your user. In a worksheet, select the granted role and the configured warehouse. Replace the example role, database and values in angle brackets. If you have an existing run you prefer to read, copy its ID from <strong>Data Factory Studio → Monitor → Pipeline runs</strong> and go straight to the status call. <a href="../../reference/procedures/#give-an-existing-role-permission-to-call-the-api">Grant the caller role</a></p>
+<p>Ask a Snowflake role administrator to grant the installation's <code>&lt;DATABASE&gt;_CALLER</code> role to your application role or user. In a worksheet, select the assigned role and the configured warehouse. Replace the example role, database and values in angle brackets. Run the session and factory setup below for either path. If you already have a run to check, copy its ID from <strong>Data Factory Studio → Monitor → Pipeline runs</strong>, skip the start command, and use that ID in the status call. <a href="../../reference/procedures/#give-an-existing-role-permission-to-call-the-api">Grant the caller role</a></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">USE</span><span class="w"> </span><span class="k">ROLE</span><span class="w"> </span><span class="n">ANALYTICS_OPERATOR</span><span class="p">;</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">USE</span><span class="w"> </span><span class="n">SECONDARY</span><span class="w"> </span><span class="n">ROLES</span><span class="w"> </span><span class="k">NONE</span><span class="p">;</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="k">SET</span><span class="w"> </span><span class="n">wh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;configured warehouse&gt;'</span><span class="p">;</span>
@@ -1086,18 +1114,15 @@
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">USE</span><span class="w"> </span><span class="k">SCHEMA</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">;</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="k">SET</span><span class="w"> </span><span class="p">(</span><span class="n">sub_id</span><span class="p">,</span><span class="w"> </span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="n">factory</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="s1">'&lt;subscription UUID&gt;'</span><span class="p">,</span><span class="w"> </span><span class="s1">'&lt;resource group&gt;'</span><span class="p">,</span><span class="w"> </span><span class="s1">'&lt;factory name&gt;'</span><span class="p">);</span>
 </code></pre></div>
-<p>For a new run, choose a pipeline you are authorized to start. The first four arguments identify the Azure destination and pipeline. The last argument is a Snowflake <code>OBJECT</code> containing <strong>only the ADF pipeline's parameters</strong>. This example assumes the pipeline accepts an array called <code>filenames</code>. Use one or more files, or use <code>OBJECT_CONSTRUCT()</code> for a pipeline with no parameters.</p>
+<p>For a pipeline with no required parameters, supply an empty object as the fifth argument. If your pipeline requires parameters, replace that argument with the object its owner supplied. For example, a pipeline with an array parameter named <code>filenames</code> can accept <code>OBJECT_CONSTRUCT('filenames', ARRAY_CONSTRUCT('incoming/orders.csv'))</code>. Run the following call <strong>once</strong>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">pipeline_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;published pipeline name&gt;'</span><span class="p">;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">TRIGGER_PIPELINE</span><span class="p">(</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="err">$</span><span class="n">sub_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">pipeline_name</span><span class="p">,</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="n">PARSE_JSON</span><span class="p">(</span><span class="s1">'{"filenames":["incoming/orders.csv","incoming/returns.csv"]}'</span><span class="p">)::</span><span class="k">OBJECT</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">);</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">TRIGGER_PIPELINE</span><span class="p">(</span><span class="err">$</span><span class="n">sub_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">pipeline_name</span><span class="p">,</span><span class="w"> </span><span class="n">OBJECT_CONSTRUCT</span><span class="p">());</span>
 </code></pre></div>
-<p>Run the call once. ADF returns an object containing <code>runId</code> when it accepts the request. Copy that UUID, then check the run in the same worksheet.</p>
+<p>A receipt such as <code>{"runId":"11111111-2222-4333-8444-555555555555"}</code> means ADF accepted the start. In the same worksheet, replace the placeholder with the UUID from <strong>your</strong> receipt.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">run_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;ADF run UUID&gt;'</span><span class="p">;</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">GET_PIPELINE_RUN</span><span class="p">(</span><span class="err">$</span><span class="n">sub_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">run_id</span><span class="p">);</span>
 </code></pre></div>
-<p>The result contains <code>runId</code>, <code>pipelineName</code>, <code>status</code>, <code>runStart</code> and <code>runEnd</code>. Repeat the status call to see progress. An active run can have a null <code>runEnd</code>. A <code>Failed</code> result means the lookup worked and ADF recorded a pipeline failure. If a start returns no run ID, locate the request in Monitor before submitting it again. <a href="../../how-to/troubleshoot/#recover-a-run-id-after-an-uncertain-start">Resolve an uncertain start</a></p>
+<p>The result contains <code>runId</code>, <code>pipelineName</code>, <code>status</code>, <code>runStart</code> and <code>runEnd</code>. In <strong>Data Factory Studio → Monitor → Pipeline runs</strong>, find that UUID and compare the pipeline name and status with your worksheet. Repeat the status call to see progress. An active run can have a null <code>runEnd</code>. A <code>Failed</code> result means the lookup worked and ADF recorded a pipeline failure. If a start returns no run ID, locate the request in Monitor before submitting it again. <a href="../../how-to/troubleshoot/#recover-a-run-id-after-an-uncertain-start">Resolve an uncertain start</a></p>
 <p>To verify the same completed run through Azure DevOps, queue <code>snow-adf-smoke</code> on <code>main</code>. Set <code>pipelineName</code> and <code>runId</code> to the observed values, leave <code>parametersJson</code> at <code>none</code>, and choose the matching <code>expectedStatus</code> of <code>Succeeded</code> or <code>Failed</code>. The job reads the existing run and compares its outcome. <a href="../snowflake-wif/">Follow the credentials used for this call</a></p>
 <p><a href="../../assets/devops-smoke-pipeline.png"><img alt="Smoke pipeline form with fields for the ADF pipeline name, start parameters or existing run ID, expected terminal status and agent pool." loading="lazy" src="../../assets/devops-smoke-pipeline.png" width="470" /></a></p>
 

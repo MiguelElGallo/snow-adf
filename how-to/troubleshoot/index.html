@@ -328,7 +328,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -428,6 +428,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -601,6 +628,28 @@
       On this page
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#check-the-caller-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the caller session
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-the-call-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the call arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#restore-snowflake-external-access" class="md-nav__link">
@@ -941,6 +990,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#check-the-caller-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the caller session
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-the-call-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the call arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#restore-snowflake-external-access" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1026,6 +1097,18 @@
 </thead>
 <tbody>
 <tr>
+<td>A worksheet cannot find a procedure or reports insufficient privileges</td>
+<td><a href="#check-the-caller-session">Check the session role, database and warehouse</a>.</td>
+</tr>
+<tr>
+<td>The call rejects a UUID or says <code>parameters must be a JSON object</code></td>
+<td><a href="#check-the-call-arguments">Check the arguments</a> before investigating federation.</td>
+</tr>
+<tr>
+<td>A lookup returns a row with <code>status</code> equal to <code>Failed</code></td>
+<td>The lookup succeeded. Open that run ID in <strong>Data Factory Studio → Monitor → Pipeline runs</strong> to inspect the failed activity.</td>
+</tr>
+<tr>
 <td>Administrator setup stops on a missing handoff or a changed private commit</td>
 <td>Check the stage, settings and reviewed source with the administrator who produced the handoff. <a href="../administrator-bootstrap/">Resume administrator setup</a></td>
 </tr>
@@ -1052,42 +1135,52 @@
 </tbody>
 </table>
 <p>For SQL errors, open <strong>Monitoring → Query History → Individual Queries</strong> in Snowsight with a role that can see the call. Search for the query ID in the job log. If polling timed out, filter by the smoke service user and convert the UTC log time to the time zone displayed in Snowsight. Open the failed call's error details and keep its error code and request ID. <a href="https://docs.snowflake.com/en/user-guide/ui-snowsight-activity">Use Snowflake Query History</a></p>
+<h2 id="check-the-caller-session">Check the caller session<a class="headerlink" href="#check-the-caller-session" title="Permanent link">&para;</a></h2>
+<p>Select the account role your administrator assigned and run <code>USE SECONDARY ROLES NONE;</code> in the same worksheet. Substitute your installation’s caller role name in this query.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="k">CURRENT_ROLE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_WAREHOUSE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_DATABASE</span><span class="p">(),</span><span class="w"> </span><span class="n">CURRENT_SCHEMA</span><span class="p">(),</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">       </span><span class="n">IS_ROLE_IN_SESSION</span><span class="p">(</span><span class="s1">'SNOW_ADF_CALLER'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">has_caller_role</span><span class="p">;</span>
+</code></pre></div>
+<p>Expect the configured warehouse, the installation database, schema <code>API</code> and <code>TRUE</code>. If a value differs, select the correct session context. If your role lacks the caller grant, ask the Snowflake access administrator to grant it. Test again with a known run ID. <a href="../../reference/procedures/#give-an-existing-role-permission-to-call-the-api">Grant the caller role</a> · <a href="../call-a-pipeline/#check-an-existing-run">Check an existing run</a></p>
+<h2 id="check-the-call-arguments">Check the call arguments<a class="headerlink" href="#check-the-call-arguments" title="Permanent link">&para;</a></h2>
+<p>For <code>run_id must be a UUID</code>, copy <strong>Run ID</strong> from Data Factory Monitor. A DevOps build number or Snowflake query ID identifies a different operation. For <code>subscription_id must be a UUID</code>, use the subscription ID that contains the factory.</p>
+<p><code>TRIGGER_PIPELINE</code> requires five arguments. Supply an <code>OBJECT</code> in the last position. Use <code>OBJECT_CONSTRUCT()</code> for an empty object, or convert a JSON string with <code>PARSE_JSON(...)::OBJECT</code>. Each top-level key names one published pipeline parameter. <a href="../../reference/procedures/#trigger_pipeline">Start arguments and example</a></p>
 <h2 id="restore-snowflake-external-access">Restore Snowflake external access<a class="headerlink" href="#restore-snowflake-external-access" title="Permanent link">&para;</a></h2>
 <p><code>509009</code> during the egress check means the trial account rejected external access. The Python worker needs a paid account that supports external network access. The Snowflake administrator can retain the foundation and WIF secret. After external access becomes available on the configured account, use the same private settings and handoffs to preview and complete egress.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>snowflake<span class="w"> </span>--phase<span class="w"> </span>egress<span class="w"> </span>--mode<span class="w"> </span>plan<span class="w"> </span>--connection<span class="w"> </span><span class="s1">'&lt;admin connection&gt;'</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>snowflake<span class="w"> </span>--phase<span class="w"> </span>egress<span class="w"> </span>--mode<span class="w"> </span>apply<span class="w"> </span>--connection<span class="w"> </span><span class="s1">'&lt;admin connection&gt;'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>snowflake<span class="w"> </span>--phase<span class="w"> </span>egress<span class="w"> </span>--mode<span class="w"> </span>plan<span class="w"> </span>--connection<span class="w"> </span><span class="s1">'&lt;admin connection&gt;'</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>uv<span class="w"> </span>run<span class="w"> </span>scripts/setup.py<span class="w"> </span>snowflake<span class="w"> </span>--phase<span class="w"> </span>egress<span class="w"> </span>--mode<span class="w"> </span>apply<span class="w"> </span>--connection<span class="w"> </span><span class="s1">'&lt;admin connection&gt;'</span>
 </code></pre></div>
 <p>The capability check uses an inline DCM plan for the network rule and integration. Once egress is ready, complete administrator setup and use the registered DCM project in <code>snow-adf-deploy</code> to deploy the procedures. <a href="../administrator-bootstrap/">Administrator steps</a> · <a href="https://docs.snowflake.com/en/developer-guide/external-network-access/external-network-access-overview">Snowflake external network access</a></p>
 <h2 id="check-the-snowflake-release">Check the Snowflake release<a class="headerlink" href="#check-the-snowflake-release" title="Permanent link">&para;</a></h2>
 <p>Queue <code>snow-adf-deploy</code> on <code>main</code> with <code>mode=verify</code>. It checks the account, the <code>&lt;DATABASE&gt;_CI</code> service user, its <code>&lt;DATABASE&gt;_OWNER</code> role, and ownership of the DCM project. For a sign-in failure, check the DevOps issuer and subject on the release identity's federated credential. Then compare the CI identity's <strong>principal ID</strong> and Entra tenant issuer with the Snowflake service user's Azure workload identity. <a href="../identity-access/">Verify the two identities</a></p>
+<p>For an app-backed release, compare the service connection with the <strong>release app registration</strong> and use its <strong>enterprise application object ID</strong> as the Snowflake user’s subject. <a href="../use-app-registrations/#configure-deployment-access">App-backed deployment access</a></p>
 <p>If verification passes, run <code>mode=plan</code> on the intended commit to inspect changes to procedures and grants. <code>mode=deploy</code> checks the resulting DCM plan and the private worker's ownership. A runtime error after deployment belongs to the saved procedure call. <a href="../../tutorials/deploy-and-run/#deploy-the-procedures">Deploy the procedures</a></p>
 <h2 id="repair-certificate-verification">Repair certificate verification<a class="headerlink" href="#repair-certificate-verification" title="Permanent link">&para;</a></h2>
 <p><code>SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] unable to get local issuer certificate</code> with <code>verify_code=20</code> means Python could not build a certificate chain to a trusted issuer. If the error occurs on <code>ENTRA_TOKEN</code>, TLS failed before Entra received the token request.</p>
 <p>Inspect the <strong>saved private Python procedure</strong> using its owner role. Replace <code>SNOW_ADF</code> with your database. The result should contain a pinned <code>certifi</code> package in <code>PACKAGES</code> and the explicit CA context in the Python handler.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">GET_DDL</span><span class="p">(</span><span class="s1">'PROCEDURE'</span><span class="p">,</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="s1">'SNOW_ADF.API.ADF_REQUEST(VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,OBJECT)'</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">GET_DDL</span><span class="p">(</span><span class="s1">'PROCEDURE'</span><span class="p">,</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="s1">'SNOW_ADF.API.ADF_REQUEST(VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,VARCHAR,OBJECT)'</span><span class="p">);</span>
 </code></pre></div>
 <p>The common HTTPS helper uses the following pattern. It supplies the certifi CA bundle to <code>ssl.create_default_context</code> and passes that context to <code>HTTPSConnection</code> for <strong>both</strong> <code>login.microsoftonline.com</code> and <code>management.azure.com</code>. Python verifies the certificate chain and the hostname on each request. Installing <code>certifi</code> alone does not select its bundle for this connection. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/handler.py">Worker source</a> · <a href="https://docs.python.org/3/library/ssl.html#ssl.create_default_context">Python SSL contexts</a></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">http.client</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">ssl</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">import</span><span class="w"> </span><span class="nn">certifi</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">azure_connection</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">context</span> <span class="o">=</span> <span class="n">ssl</span><span class="o">.</span><span class="n">create_default_context</span><span class="p">(</span><span class="n">cafile</span><span class="o">=</span><span class="n">certifi</span><span class="o">.</span><span class="n">where</span><span class="p">())</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="k">return</span> <span class="n">http</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">HTTPSConnection</span><span class="p">(</span><span class="n">host</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">http.client</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">ssl</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">import</span><span class="w"> </span><span class="nn">certifi</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">azure_connection</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">context</span> <span class="o">=</span> <span class="n">ssl</span><span class="o">.</span><span class="n">create_default_context</span><span class="p">(</span><span class="n">cafile</span><span class="o">=</span><span class="n">certifi</span><span class="o">.</span><span class="n">where</span><span class="p">())</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="k">return</span> <span class="n">http</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">HTTPSConnection</span><span class="p">(</span><span class="n">host</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
 </code></pre></div>
 <p>Deploy the matching worker with <code>snow-adf-deploy</code>. Test the permanent procedure from a caller's Snowflake session. Select the assigned caller role and warehouse, disable secondary roles, and call <code>GET_PIPELINE_RUN</code> with a known run ID. A successful response exercises both verified HTTPS connections and includes that ID and its ADF status. <a href="../../tutorials/snowflake-wif/#read-a-run-from-a-worksheet">Caller check</a></p>
 <h2 id="check-an-entra-or-azure-rejection">Check an Entra or Azure rejection<a class="headerlink" href="#check-an-entra-or-azure-rejection" title="Permanent link">&para;</a></h2>
 <p>For <code>ENTRA_TOKEN HTTP</code>, keep the AADSTS error code and request ID. As the Snowflake administrator, read the public issuer and subject from the configured WIF secret.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">DESC</span><span class="w"> </span><span class="n">SECRET</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">.</span><span class="n">ADF_IDENTITY</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="o">-&gt;&gt;</span><span class="w"> </span><span class="k">SELECT</span><span class="w"> </span><span class="ss">"workload_identity_federation_issuer"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">issuer</span><span class="p">,</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">             </span><span class="ss">"workload_identity_federation_subject"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">subject</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="k">FROM</span><span class="w"> </span><span class="err">$</span><span class="mi">1</span><span class="p">;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">DESC</span><span class="w"> </span><span class="n">SECRET</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">.</span><span class="n">ADF_IDENTITY</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="o">-&gt;&gt;</span><span class="w"> </span><span class="k">SELECT</span><span class="w"> </span><span class="ss">"workload_identity_federation_issuer"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">issuer</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">             </span><span class="ss">"workload_identity_federation_subject"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">subject</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="k">FROM</span><span class="w"> </span><span class="err">$</span><span class="mi">1</span><span class="p">;</span>
 </code></pre></div>
-<p>Compare both values, including case, with the federated credential on the <strong>runtime</strong> managed identity. Its audience is <code>api://AzureADTokenExchange</code>. The worker posts the assertion to Entra with the runtime <strong>client ID</strong> and requests the ARM scope <code>https://management.azure.com/.default</code>. Use the public trust fields for this check and keep credentials out of logs. <a href="../identity-access/">Inspect identity assignments and trust</a> · <a href="https://docs.snowflake.com/en/sql-reference/sql/desc-secret">Snowflake secret metadata</a></p>
-<p>For an ARM <code>403</code>, check the role assignment for the runtime identity's <strong>principal ID</strong> on the exact factory. Starting a pipeline needs <code>Microsoft.DataFactory/factories/pipelines/createrun/action</code>. Reading its status needs <code>Microsoft.DataFactory/factories/pipelineruns/read</code>. For <code>404</code>, compare the factory, published pipeline name or run ID with Monitor. <a href="../identity-access/">Factory access</a></p>
+<p>Compare both values, including case, with the federated credential on the <strong>runtime</strong> managed identity or, for app-backed installations, the <strong>runtime app registration</strong>. Its audience is <code>api://AzureADTokenExchange</code>. The worker posts the assertion to Entra with the runtime <strong>client ID</strong> and requests the ARM scope <code>https://management.azure.com/.default</code>. Use the public trust fields for this check and keep credentials out of logs. <a href="../identity-access/">Inspect identity assignments and trust</a> · <a href="https://docs.snowflake.com/en/sql-reference/sql/desc-secret">Snowflake secret metadata</a></p>
+<p>For an ARM <code>403</code>, check the role assignment for the runtime identity’s <strong>principal ID</strong> (the <strong>enterprise application object ID</strong> for an app registration) on the exact factory. Starting a pipeline needs <code>Microsoft.DataFactory/factories/pipelines/createrun/action</code>. Reading its status needs <code>Microsoft.DataFactory/factories/pipelineruns/read</code>. For <code>404</code>, compare the factory, published pipeline name or run ID with Monitor. <a href="../identity-access/">Factory access</a></p>
 <h2 id="recover-a-run-id-after-an-uncertain-start">Recover a run ID after an uncertain start<a class="headerlink" href="#recover-a-run-id-after-an-uncertain-start" title="Permanent link">&para;</a></h2>
 <ol>
 <li>In <strong>Data Factory Studio → Monitor → Pipeline runs</strong>, filter by pipeline and request time. If several runs match, inspect their times and parameters before choosing one. Azure can accept a start even if the client loses the response.</li>

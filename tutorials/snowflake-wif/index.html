@@ -20,7 +20,7 @@
         <link rel="prev" href="../deploy-and-run/">
       
       
-        <link rel="next" href="../../how-to/administrator-bootstrap/">
+        <link rel="next" href="../../how-to/call-a-pipeline/">
       
       
         
@@ -330,7 +330,7 @@
   <span class="md-ellipsis">
     
   
-  Deploy and verify the tool
+  Deploy and verify the procedures
 
     
   </span>
@@ -536,6 +536,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/call-a-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start or check a pipeline from SQL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1028,7 +1055,7 @@
 
 
 <h1 id="call-azure-from-snowflake-with-workload-identity-federation">Call Azure from Snowflake with workload identity federation<a class="headerlink" href="#call-azure-from-snowflake-with-workload-identity-federation" title="Permanent link">&para;</a></h1>
-<p>Use your Snowflake login to check an existing Azure Data Factory run. Then follow the request to see how a Python procedure in Snowflake obtains permission to read Azure. Your application needs a Snowflake connection. The installed procedures handle the Azure authentication. <a href="../deploy-and-run/">Install the procedures</a></p>
+<p>With Snow ADF already installed, use your Snowflake login to look up a completed Azure Data Factory run. This exercise reads its status without starting another run. Then follow the request to see how a Python procedure in Snowflake obtains permission to read Azure. Your application needs a Snowflake connection. The installed procedures handle the Azure authentication. <a href="../deploy-and-run/">Install the procedures</a></p>
 <h2 id="read-a-run-from-a-worksheet">Read a run from a worksheet<a class="headerlink" href="#read-a-run-from-a-worksheet" title="Permanent link">&para;</a></h2>
 <p>Ask the Snowflake administrator for the installation database, warehouse and account role assigned to you. Ask a Data Factory operator for the subscription ID, resource group, factory name and a completed run UUID from <strong>Data Factory Studio → Monitor → Pipeline runs</strong>. Have the operator share the pipeline name and status so you can check your result.</p>
 <p>Open a worksheet. Replace <code>ANALYTICS_OPERATOR</code> with your assigned role, which can inherit the installation's caller role. If you hold the caller role directly, select it. Replace the example database <code>SNOW_ADF</code> and the values in angle brackets with yours.</p>
@@ -1043,60 +1070,63 @@
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">);</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="k">CALL</span><span class="w"> </span><span class="n">GET_PIPELINE_RUN</span><span class="p">(</span><span class="err">$</span><span class="n">sub_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">known_run</span><span class="p">);</span>
 </code></pre></div>
+<p>Here is an illustrative result. Your UUID, pipeline name and times will differ.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"runId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"11111111-2222-4333-8444-555555555555"</span><span class="p">,</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">"pipelineName"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CheckLandingFiles"</span><span class="p">,</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Succeeded"</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nt">"runStart"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-01-15T10:00:00Z"</span><span class="p">,</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="nt">"runEnd"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-01-15T10:00:08Z"</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">}</span>
+</code></pre></div>
 <p>Compare <code>runId</code>, <code>pipelineName</code> and <code>status</code> with the operator’s record. <code>runStart</code> and <code>runEnd</code> are timestamps from Azure. An active run can have a null <code>runEnd</code>. A <code>Failed</code> status means Azure accepted the status request and reported that the pipeline failed. Calling <code>GET_PIPELINE_RUN</code> again refreshes the observation. <a href="../../reference/procedures/">Procedure reference</a></p>
 <h2 id="follow-the-credentials-behind-that-result">Follow the credentials behind that result<a class="headerlink" href="#follow-the-credentials-behind-that-result" title="Permanent link">&para;</a></h2>
 <ol>
-<li><strong>Your SQL call enters a public Python procedure.</strong> Snowflake checks your permission to call <code>GET_PIPELINE_RUN</code>, then runs its Python handler with the procedure owner’s rights. The handler issues a fixed SQL <code>CALL</code> to the private Python procedure <code>ADF_REQUEST</code>. Snowflake evaluates <code>SYSTEM$ISSUE_WORKLOAD_IDENTITY_FEDERATION_TOKEN</code> inside that call, using the installation’s <code>ADF_IDENTITY</code> secret. Its result is a short-lived signed statement called an <em>assertion</em>. The worker receives it as an argument. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py">Public Python handler</a> · <a href="https://docs.snowflake.com/en/sql-reference/functions/system_issue_workload_identity_federation_token">Snowflake token issuer</a></li>
-<li><strong>Microsoft Entra ID exchanges the assertion for an access token.</strong> The worker sends the assertion and the runtime managed identity’s <em>client ID</em> to the tenant’s token endpoint. Entra validates the signature, issuer, subject and audience. The assertion’s audience is <code>api://AzureADTokenExchange</code>. The worker requests <code>https://management.azure.com/.default</code> as its scope, which asks for an access token for Azure Resource Manager (ARM). <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/handler.py">Worker code</a> · <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential">Entra client credentials flow</a></li>
-<li><strong>ARM checks the runtime identity’s permission on the factory.</strong> The worker presents that access token in an HTTPS <code>GET</code> for the run UUID. Its Azure role permits reading pipeline runs on the designated factory. The worker selects the five run fields you saw and returns them through the public procedure to your worksheet. <a href="https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01">Azure pipeline run GET</a></li>
+<li><strong>Snowflake issues an assertion.</strong> Your role can call <code>GET_PIPELINE_RUN</code>. Its handler runs with the procedure owner’s rights and calls the private worker, <code>ADF_REQUEST</code>. Inside that call, Snowflake uses <code>ADF_IDENTITY</code> to issue a short-lived signed statement called an <em>assertion</em>. <a href="https://github.com/MiguelElGallo/snow-adf/blob/main/snowflake/api.py">Public handler</a> · <a href="https://docs.snowflake.com/en/sql-reference/functions/system_issue_workload_identity_federation_token">Snowflake token issuer</a></li>
+<li><strong>Microsoft Entra ID exchanges the assertion for a token.</strong> The worker sends the assertion and the runtime identity’s client ID to Entra. The assertion names <code>api://AzureADTokenExchange</code> as its intended audience. The worker asks for the scope <code>https://management.azure.com/.default</code>, so Entra issues an access token for Azure Resource Manager (ARM) when the credential matches. <a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential">Entra token exchange</a></li>
+<li><strong>ARM authorizes the read.</strong> The worker presents that access token and requests your run ID. ARM checks whether the runtime identity has permission to read runs on the factory. The worker returns the five fields you saw in the worksheet. <a href="https://learn.microsoft.com/en-us/rest/api/datafactory/pipeline-runs/get?view=rest-datafactory-2018-06-01">ADF run lookup</a></li>
 </ol>
+<p>Select the diagram to enlarge it. Follow the runtime path from the SQL caller to the factory.</p>
 <p><a href="../../assets/federated-adf.png"><img alt="The release job signs in to Snowflake. During a procedure call, the Snowflake worker exchanges an assertion with Entra and uses the resulting ARM token to call Data Factory." src="../../assets/federated-adf.png" /></a></p>
 <p>To follow the parameters and return values through each Python procedure, open the <a href="../../reference/procedures/#how-a-call-reaches-data-factory">procedure call diagram</a>.</p>
 <h3 id="compare-the-issuer-and-subject">Compare the issuer and subject<a class="headerlink" href="#compare-the-issuer-and-subject" title="Permanent link">&para;</a></h3>
-<p>The administrators can show you the public values on the two sides of the trust. The Snowflake administrator runs the following statement against the installation database. It returns the issuer and subject without issuing a token.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">DESC</span><span class="w"> </span><span class="n">SECRET</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">.</span><span class="n">ADF_IDENTITY</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="o">-&gt;&gt;</span><span class="w"> </span><span class="k">SELECT</span><span class="w"> </span><span class="ss">"workload_identity_federation_issuer"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">issuer</span><span class="p">,</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">             </span><span class="ss">"workload_identity_federation_subject"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">subject</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">      </span><span class="k">FROM</span><span class="w"> </span><span class="err">$</span><span class="mi">1</span><span class="p">;</span>
+<p>You can finish the worksheet exercise with your caller role. If you also want to see why Entra accepted the assertion, ask the administrators to compare the public trust values. The CLI example below uses a managed identity. For an app registration, use the runtime app’s <strong>Federated credentials</strong> screen for the Azure side of the comparison. <a href="../../how-to/use-app-registrations/#configure-the-app-that-calls-data-factory">Runtime app credential</a></p>
+<p>The Snowflake administrator substitutes the installation database for <code>SNOW_ADF</code> and runs the following statement. It returns the issuer and subject without issuing a token.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">DESC</span><span class="w"> </span><span class="n">SECRET</span><span class="w"> </span><span class="n">SNOW_ADF</span><span class="p">.</span><span class="n">API</span><span class="p">.</span><span class="n">ADF_IDENTITY</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="o">-&gt;&gt;</span><span class="w"> </span><span class="k">SELECT</span><span class="w"> </span><span class="ss">"workload_identity_federation_issuer"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">issuer</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">             </span><span class="ss">"workload_identity_federation_subject"</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">subject</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="k">FROM</span><span class="w"> </span><span class="err">$</span><span class="mi">1</span><span class="p">;</span>
 </code></pre></div>
 <p>The Azure identity administrator sets the three shell variables to the target subscription, resource group and runtime managed identity name, then reads its federated identity credential.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>az<span class="w"> </span>identity<span class="w"> </span>federated-credential<span class="w"> </span>show<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--subscription<span class="w"> </span><span class="s2">"</span><span class="nv">$ADF_SUBSCRIPTION_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--resource-group<span class="w"> </span><span class="s2">"</span><span class="nv">$ADF_RESOURCE_GROUP</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--identity-name<span class="w"> </span><span class="s2">"</span><span class="nv">$ADF_RUNTIME_IDENTITY_NAME</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--name<span class="w"> </span>snowflake-runtime<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--query<span class="w"> </span><span class="s1">'{issuer:issuer,subject:subject,audiences:audiences}'</span><span class="w"> </span>--output<span class="w"> </span>json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>az<span class="w"> </span>identity<span class="w"> </span>federated-credential<span class="w"> </span>show<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>--subscription<span class="w"> </span><span class="s2">"</span><span class="nv">$ADF_SUBSCRIPTION_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span>--resource-group<span class="w"> </span><span class="s2">"</span><span class="nv">$ADF_RESOURCE_GROUP</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span>--identity-name<span class="w"> </span><span class="s2">"</span><span class="nv">$ADF_RUNTIME_IDENTITY_NAME</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span>--name<span class="w"> </span>snowflake-runtime<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>--query<span class="w"> </span><span class="s1">'{issuer:issuer,subject:subject,audiences:audiences}'</span><span class="w"> </span>--output<span class="w"> </span>json
 </code></pre></div>
 <p>The two issuers and subjects should match exactly, including case and any trailing slash. The Azure audience list should contain just <code>api://AzureADTokenExchange</code>. The separate factory role assignment names the runtime identity’s <em>principal ID</em> and controls its Azure permissions. <a href="../../how-to/identity-access/">Identity and access guide</a></p>
 <h2 id="run-the-same-lookup-from-python">Run the same lookup from Python<a class="headerlink" href="#run-the-same-lookup-from-python" title="Permanent link">&para;</a></h2>
-<p>Install <code>snowflake-connector-python</code> in your Python environment. Use a named connection configured with your login, the same assigned role, warehouse, installation database and schema <code>API</code>. Replace <code>adf_caller</code> with its name. Enter the same four Azure values you used in the worksheet. <a href="https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect#connecting-using-the-connectionstoml-file">Named connections</a></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">snowflake.connector</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">target</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="nb">input</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: "</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Subscription ID"</span><span class="p">,</span> <span class="s2">"Resource group"</span><span class="p">,</span> <span class="s2">"Factory name"</span><span class="p">,</span> <span class="s2">"Run ID"</span><span class="p">)</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="p">)</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="k">with</span> <span class="n">snowflake</span><span class="o">.</span><span class="n">connector</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">connection_name</span><span class="o">=</span><span class="s2">"adf_caller"</span><span class="p">)</span> <span class="k">as</span> <span class="n">connection</span><span class="p">:</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="k">with</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"USE SECONDARY ROLES NONE"</span><span class="p">)</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"CALL GET_PIPELINE_RUN(</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>        <span class="n">value</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>        <span class="n">run</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>        <span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<p>If you call Snowflake from an application, try the same read using Python. Install <code>snowflake-connector-python</code> in your Python environment. Use a named connection configured with your login, the same assigned role, warehouse, installation database and schema <code>API</code>. Replace <code>adf_caller</code> with its name. Enter the same four Azure values you used in the worksheet. <a href="https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect#connecting-using-the-connectionstoml-file">Named connections</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">snowflake.connector</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">target</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="nb">input</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: "</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Subscription ID"</span><span class="p">,</span> <span class="s2">"Resource group"</span><span class="p">,</span> <span class="s2">"Factory name"</span><span class="p">,</span> <span class="s2">"Run ID"</span><span class="p">)</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">)</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="k">with</span> <span class="n">snowflake</span><span class="o">.</span><span class="n">connector</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">connection_name</span><span class="o">=</span><span class="s2">"adf_caller"</span><span class="p">)</span> <span class="k">as</span> <span class="n">connection</span><span class="p">:</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    <span class="k">with</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"USE SECONDARY ROLES NONE"</span><span class="p">)</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"CALL GET_PIPELINE_RUN(</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>        <span class="n">value</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>        <span class="n">run</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>        <span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 </code></pre></div>
 <p>For a completed run, the UUID, pipeline name, status and timestamps should match your worksheet. The connector sends the SQL statement to Snowflake. The deployed worker makes both HTTPS connections and verifies the remote hostnames and certificates with its pinned <code>certifi</code> CA bundle. <a href="../../explanation/federation/#how-the-worker-verifies-azure">How the worker verifies Azure</a></p>
 <h2 id="optionally-start-a-pipeline">Optionally start a pipeline<a class="headerlink" href="#optionally-start-a-pipeline" title="Permanent link">&para;</a></h2>
-<p>Choose a published pipeline you are authorized to start. This example assumes it declares an array parameter named <code>filenames</code>. Substitute its actual name and filenames, or use <code>OBJECT_CONSTRUCT()</code> for a pipeline with no parameters. <code>ARRAY_CONSTRUCT</code> keeps each filename as one string. A literal apostrophe is written as two single quotes in a SQL string.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">SET</span><span class="w"> </span><span class="n">pipeline_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'&lt;published pipeline name&gt;'</span><span class="p">;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">CALL</span><span class="w"> </span><span class="n">TRIGGER_PIPELINE</span><span class="p">(</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="err">$</span><span class="n">sub_id</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">factory</span><span class="p">,</span><span class="w"> </span><span class="err">$</span><span class="n">pipeline_name</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="n">OBJECT_CONSTRUCT</span><span class="p">(</span><span class="s1">'filenames'</span><span class="p">,</span><span class="w"> </span><span class="n">ARRAY_CONSTRUCT</span><span class="p">(</span><span class="s1">'incoming/June orders.csv'</span><span class="p">,</span><span class="w"> </span><span class="s1">'incoming/O''Brien.csv'</span><span class="p">))</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">);</span>
-</code></pre></div>
-<p>Submit the call once. Copy its <code>runId</code> into the status call to follow that specific run. If a timeout prevents you from receiving the UUID, use Monitor to find the submission before considering another start. <a href="../../reference/procedures/#trigger_pipeline">Start contract and parameter binding</a></p>
-<p>The Power BI project uses an Entra app registration to exchange a Snowflake assertion for a Power BI token. <a href="../../explanation/federation/#could-an-app-registration-call-data-factory">Compare app registrations and managed identities</a>. <a href="https://medium.com/@miguelperedo/snowflake-secretless-communication-with-powerbi-337e38cd65b7">Power BI walkthrough</a> · <a href="https://github.com/MiguelElGallo/Snow_WIF_PBI">Power BI example repository</a></p>
+<p>To follow a new run, start a published pipeline once and pass its receipt to the same status lookup. The caller guide shows the empty parameter object and an example with two filenames. <a href="../../how-to/call-a-pipeline/#start-a-new-run">Start a new run</a></p>
 
 
 
@@ -1134,7 +1164,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../deploy-and-run/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Deploy and verify the tool">
+          <a href="../deploy-and-run/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Deploy and verify the procedures">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -1144,20 +1174,20 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Deploy and verify the tool
+                Deploy and verify the procedures
               </div>
             </div>
           </a>
         
         
           
-          <a href="../../how-to/administrator-bootstrap/" class="md-footer__link md-footer__link--next" aria-label="Next: Run the administrator bootstrap">
+          <a href="../../how-to/call-a-pipeline/" class="md-footer__link md-footer__link--next" aria-label="Next: Start or check a pipeline from SQL">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Run the administrator bootstrap
+                Start or check a pipeline from SQL
               </div>
             </div>
             <div class="md-footer__button md-icon">
